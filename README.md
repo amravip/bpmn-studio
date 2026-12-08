@@ -49,7 +49,11 @@ Generated release artifacts under `repository/target/`:
 ## Installing into Eclipse (2025-03 through 2026-06+)
 
 1. Open Eclipse (`Help > Install New Software...`).
-2. Click **Add... > Archive...** and select `repository/target/com.bpmnstudio.repository-1.0.0-SNAPSHOT.zip` (or point to the hosted HTTPS update site).
+2. In **Work with**, paste the update site URL and press Enter:
+   ```
+   https://amravip.github.io/bpmn-studio/updates/latest/
+   ```
+   Offline: download `com.bpmnstudio.repository-<version>.zip` from [Releases](https://github.com/amravip/bpmn-studio/releases) and use **Add... > Archive...** instead.
 3. Select **BPMN Studio — Core Modeler** and any desired runtime extensions (**jBPM**, **Flowable**, **Activiti**, **SDK**).
 4. Complete the wizard and restart Eclipse.
 5. Create a diagram via **File > New > Other... > BPMN Studio > BPMN 2.0 Diagram**, or open any existing `.bpmn` / `.bpmn2` file.
