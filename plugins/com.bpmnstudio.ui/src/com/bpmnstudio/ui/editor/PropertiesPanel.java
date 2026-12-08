@@ -1,18 +1,27 @@
 package com.bpmnstudio.ui.editor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.eclipse.core.resources.IProject;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 import org.eclipse.jface.dialogs.IMessageProvider;
+import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.resource.ResourceManager;
+import org.eclipse.jface.viewers.ColumnWeightData;
+import org.eclipse.jface.layout.TableColumnLayout;
+import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ControlAdapter;
 import org.eclipse.swt.events.ControlEvent;
@@ -28,6 +37,10 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Table;
+import org.eclipse.swt.widgets.TableColumn;
+import org.eclipse.swt.widgets.TableItem;
 import org.eclipse.swt.widgets.Text;
 import org.eclipse.ui.forms.events.ExpansionAdapter;
 import org.eclipse.ui.forms.events.ExpansionEvent;
@@ -49,6 +62,9 @@ import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.BpmnPropertySections;
 import com.bpmnstudio.core.properties.Choice;
 import com.bpmnstudio.core.properties.PropertyField;
+import com.bpmnstudio.core.properties.PropertyField.Column;
+import com.bpmnstudio.core.properties.PropertyField.ColumnKind;
+import com.bpmnstudio.core.properties.PropertyField.Row;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.properties.ReferenceKind;
 import com.bpmnstudio.core.xml.BpmnNamespaces;
@@ -57,6 +73,8 @@ import com.bpmnstudio.runtime.api.ITargetRuntime;
 import com.bpmnstudio.runtime.api.PropertyDescriptor;
 import com.bpmnstudio.ui.BpmnImages;
 import com.bpmnstudio.ui.BpmnUiActivator;
+import com.bpmnstudio.ui.java.JavaTypeSupport;
+import com.bpmnstudio.ui.java.JavaTypeSupports;
 
 /**
  * Element properties panel built on Eclipse Forms (UX-GUIDELINES sections 2 and 3).
@@ -91,6 +109,9 @@ final class PropertiesPanel {
 
         /** Starts the canvas tool that creates a custom task of the given kind. */
         void addCustomTask(CustomTaskDescriptor task);
+
+        /** The project of the edited file, which scopes Java class browsing; null when not a workspace file. */
+        IProject project();
     }
 
     private static final String GENERAL = "general";
@@ -105,8 +126,15 @@ final class PropertiesPanel {
     private static final String SHOWN = "bpmn.shown";
     /** Global definition sections: titled with their item count and collapsed while empty. */
     private static final Set<String> GLOBAL_SECTIONS = Set.of("messages", "signals", "errors", "escalations");
+    /** Visible rows of a table field before it scrolls (the PDE Extensions page look). */
+    private static final int TABLE_ROWS = 5;
+    /** Table data key: the row to select after the next in-place refresh (set by row edits). */
+    private static final String NEXT_SELECTION = "bpmn.nextSelection";
+    /** Table data key: the cell texts the table currently shows, so unchanged rows are not rebuilt. */
+    private static final String ROWS_SHOWN = "bpmn.rowsShown";
 
     private final Host host;
+    private final JavaTypeSupport javaTypes = JavaTypeSupports.create();
     private final ResourceManager images;
     private final FormToolkit toolkit;
     private final ScrolledForm scrolled;
@@ -191,7 +219,10 @@ final class PropertiesPanel {
             String secondary = targetId.isBlank() ? typeText : typeText + " · " + targetId;
             boolean editable = !doc.isGraphicalReadOnly();
 
-            List<PropertySection> sections = BpmnPropertySections.forElement(doc, elementId);
+            List<PropertySection> sections = new ArrayList<>(BpmnPropertySections.forElement(doc, elementId));
+            if (!targetId.isBlank()) {
+                sections.addAll(engineSections(doc, runtime, targetId));
+            }
             Set<String> coreAttributes = BpmnPropertySections.editedAttributes(localName);
             List<PropertyDescriptor> descriptors = runtime.getPropertyDescriptors(localName).stream()
                     .filter(pd -> pd.appliesTo(localName) && !"name".equals(pd.localAttributeName()))
@@ -203,7 +234,8 @@ final class PropertiesPanel {
             for (PropertySection section : sections) {
                 for (PropertyField field : section.fields()) {
                     fields.add(field);
-                    if (!(field instanceof PropertyField.BooleanField) && !(field instanceof PropertyField.ActionField)) {
+                    if (!(field instanceof PropertyField.BooleanField) && !(field instanceof PropertyField.ActionField)
+                            && !(field instanceof PropertyField.TableField)) {
                         labels.add(field.label());
                     }
                 }
@@ -219,6 +251,27 @@ final class PropertiesPanel {
 
         private static Element defaultTarget(BpmnDocument doc) {
             return doc.getProcesses().isEmpty() ? doc.getDefinitionsElement() : doc.getProcesses().get(0);
+        }
+    }
+
+    /**
+     * Engine sections for the element. A faulty runtime is logged and contributes no sections, so it cannot break
+     * the panel.
+     */
+    private static List<PropertySection> engineSections(BpmnDocument doc, ITargetRuntime runtime, String targetId) {
+        try {
+            List<PropertySection> sections = runtime.getPropertySections(doc, targetId);
+            return sections == null ? List.of() : sections;
+        } catch (RuntimeException e) {
+            logError("Runtime " + runtime.getId() + " failed to provide property sections for " + targetId, e);
+            return List.of();
+        }
+    }
+
+    private static void logError(String message, Throwable t) {
+        BpmnUiActivator plugin = BpmnUiActivator.getDefault();
+        if (plugin != null) {
+            plugin.getLog().log(new Status(IStatus.ERROR, BpmnUiActivator.PLUGIN_ID, message, t));
         }
     }
 
@@ -494,6 +547,10 @@ final class PropertiesPanel {
             bindReferenceField(parent, index, f, labelWidth, editable);
         } else if (field instanceof PropertyField.ActionField f) {
             bindActionField(parent, index, f, editable);
+        } else if (field instanceof PropertyField.ClassField f) {
+            bindClassField(parent, index, f, labelWidth, m.targetId(), editable);
+        } else if (field instanceof PropertyField.TableField f) {
+            bindTableField(parent, index, f, m.targetId(), editable);
         }
     }
 
@@ -723,6 +780,316 @@ final class PropertiesPanel {
         }
     }
 
+    /**
+     * Class name: the label is a hyperlink (opens the class, or creates it when it does not resolve), then a monospace
+     * text with Browse. Commits like a text field.
+     */
+    private void bindClassField(Composite parent, int index, PropertyField.ClassField f, int labelWidth,
+                                String targetId, boolean editable) {
+        Hyperlink link = toolkit.createHyperlink(parent, f.label(), SWT.NONE);
+        link.setToolTipText(f.tooltip());
+        GridData linkData = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+        linkData.widthHint = labelWidth;
+        link.setLayoutData(linkData);
+        link.addHyperlinkListener(new HyperlinkAdapter() {
+            @Override
+            public void linkActivated(HyperlinkEvent e) {
+                openOrCreateClass(index, targetId, editable);
+            }
+        });
+
+        Composite row = toolkit.createComposite(parent);
+        GridLayout rowLayout = new GridLayout(2, false);
+        rowLayout.marginWidth = 0;
+        rowLayout.marginHeight = 0;
+        row.setLayout(rowLayout);
+        row.setLayoutData(fillWidth(SWT.CENTER));
+        textValue(row, f.tooltip(), false, true, editable,
+                () -> nz(fieldAt(index, PropertyField.ClassField.class).value().get()),
+                value -> {
+                    host.apply(fieldAt(index, PropertyField.ClassField.class).setter().apply(value.trim()));
+                    return true;
+                });
+
+        ClassTypeActions actions = actionsFor();
+        Button browse = toolkit.createButton(row, "Browse...", SWT.PUSH);
+        browse.setToolTipText(actions.browseTooltip());
+        browse.setEnabled(editable && actions.canBrowse());
+        browse.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                PropertyField.ClassField current = fieldAt(index, PropertyField.ClassField.class);
+                String fqn = actions.browse(body.getShell(), current.supertypes(), nz(current.value().get()));
+                if (fqn != null) {
+                    host.apply(current.setter().apply(fqn));
+                }
+            }
+        });
+    }
+
+    /** Opens a resolving class in the Java editor; otherwise creates it (editable files in a Java project). */
+    private void openOrCreateClass(int index, String targetId, boolean editable) {
+        PropertyField.ClassField field = fieldAt(index, PropertyField.ClassField.class);
+        ClassTypeActions actions = actionsFor();
+        Shell shell = body.getShell();
+        String value = nz(field.value().get()).trim();
+        if (!value.isBlank() && javaTypes.exists(host.project(), value)) {
+            actions.open(shell, value);
+        } else if (!actions.canCreate()) {
+            actions.explainUnavailable(shell);
+        } else if (!editable) {
+            MessageDialog.openInformation(shell, "Java Class",
+                    (value.isBlank() ? "No class is set." : value + " was not found in the Java projects.")
+                            + " This file is read-only, so no class can be created.");
+        } else {
+            String suggested = ClassTypeActions.suggestName(classNameBase(targetId), field.supertypes());
+            String fqn = actions.create(shell, field.supertypes(), suggested, value);
+            if (fqn != null) {
+                host.apply(field.setter().apply(fqn));
+            }
+        }
+    }
+
+    /**
+     * Table of rows (the PDE Extensions page look): a table with the listed columns and Add, Edit, Remove, Up and
+     * Down on the right. Row edits build the complete new row list and hand it to the setter.
+     */
+    private void bindTableField(Composite parent, int index, PropertyField.TableField f, String targetId,
+                                boolean editable) {
+        Label label = toolkit.createLabel(parent, f.label());
+        label.setToolTipText(f.tooltip());
+        label.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+
+        Composite area = toolkit.createComposite(parent);
+        GridLayout areaLayout = new GridLayout(2, false);
+        areaLayout.marginWidth = 0;
+        areaLayout.marginHeight = 0;
+        area.setLayout(areaLayout);
+        area.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false, 2, 1));
+
+        Composite tableHost = toolkit.createComposite(area);
+        TableColumnLayout columnLayout = new TableColumnLayout();
+        tableHost.setLayout(columnLayout);
+        Table table = toolkit.createTable(tableHost, SWT.FULL_SELECTION | SWT.BORDER);
+        table.setHeaderVisible(true);
+        table.setLinesVisible(true);
+        GridData tableData = new GridData(SWT.FILL, SWT.FILL, true, false);
+        tableData.heightHint = table.getItemHeight() * TABLE_ROWS + table.getHeaderHeight() + 4;
+        tableHost.setLayoutData(tableData);
+
+        List<Column> listed = f.columns().stream().filter(Column::listed).toList();
+        for (Column column : listed) {
+            TableColumn tc = new TableColumn(table, SWT.NONE);
+            tc.setText(column.header());
+            columnLayout.setColumnData(tc, new ColumnWeightData(1, 80, true));
+        }
+
+        Composite bar = toolkit.createComposite(area);
+        GridLayout barLayout = new GridLayout(1, false);
+        barLayout.marginWidth = 0;
+        barLayout.marginHeight = 0;
+        bar.setLayout(barLayout);
+        bar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, false, false));
+        RowButtons buttons = new RowButtons(barButton(bar, "Add..."), barButton(bar, "Edit..."),
+                barButton(bar, "Remove"), barButton(bar, "Up"), barButton(bar, "Down"));
+
+        Runnable reload = () -> reloadRows(table, index, listed, buttons, editable);
+        buttons.add().addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                addRow(index, table, targetId);
+            }
+        });
+        buttons.edit().addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                editRow(index, table, targetId);
+            }
+        });
+        buttons.remove().addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                removeRow(index, table);
+            }
+        });
+        buttons.up().addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                moveRow(index, table, -1);
+            }
+        });
+        buttons.down().addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                moveRow(index, table, 1);
+            }
+        });
+        table.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                updateRowButtons(table, buttons, editable);
+            }
+        });
+        table.addListener(SWT.DefaultSelection, ev -> {
+            if (editable) {
+                editRow(index, table, targetId);
+            }
+        });
+        table.addListener(SWT.KeyDown, ev -> {
+            if (ev.keyCode == SWT.DEL && editable) {
+                ev.doit = false;
+                removeRow(index, table);
+            }
+        });
+        syncers.add(reload);
+        reload.run();
+    }
+
+    private Button barButton(Composite parent, String text) {
+        Button button = toolkit.createButton(parent, text, SWT.PUSH);
+        button.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        return button;
+    }
+
+    private record RowButtons(Button add, Button edit, Button remove, Button up, Button down) {
+    }
+
+    /** Re-reads the rows into the table, keeping the selection (or the row a recent edit asked to select). */
+    private void reloadRows(Table table, int index, List<Column> listed, RowButtons buttons, boolean editable) {
+        if (table.isDisposed()) {
+            return;
+        }
+        List<Row> rows = fieldAt(index, PropertyField.TableField.class).rows().get();
+        List<List<String>> texts = new ArrayList<>();
+        for (Row row : rows) {
+            List<String> line = new ArrayList<>();
+            for (Column column : listed) {
+                line.add(cellText(column, row));
+            }
+            texts.add(line);
+        }
+        Integer next = (Integer) table.getData(NEXT_SELECTION);
+        table.setData(NEXT_SELECTION, null);
+        int selected = next != null ? next : table.getSelectionIndex();
+        if (!texts.equals(table.getData(ROWS_SHOWN))) {
+            table.setRedraw(false);
+            try {
+                table.removeAll();
+                for (List<String> line : texts) {
+                    new TableItem(table, SWT.NONE).setText(line.toArray(String[]::new));
+                }
+            } finally {
+                table.setRedraw(true);
+            }
+            table.setData(ROWS_SHOWN, texts);
+        }
+        if (selected >= table.getItemCount()) {
+            selected = table.getItemCount() - 1;
+        }
+        if (selected >= 0) {
+            table.setSelection(selected);
+        } else {
+            table.deselectAll();
+        }
+        updateRowButtons(table, buttons, editable);
+    }
+
+    private static void updateRowButtons(Table table, RowButtons buttons, boolean editable) {
+        int sel = table.getSelectionIndex();
+        int count = table.getItemCount();
+        boolean has = sel >= 0;
+        buttons.add().setEnabled(editable);
+        buttons.edit().setEnabled(editable && has);
+        buttons.remove().setEnabled(editable && has);
+        buttons.up().setEnabled(editable && has && sel > 0);
+        buttons.down().setEnabled(editable && has && sel < count - 1);
+    }
+
+    private void addRow(int index, Table table, String targetId) {
+        RowEditDialog dialog = new RowEditDialog(body.getShell(), fieldAt(index, PropertyField.TableField.class).label(),
+                true, fieldAt(index, PropertyField.TableField.class).columns(),
+                fieldAt(index, PropertyField.TableField.class).nested(), new Row(Map.of()), actionsFor(),
+                classNameBase(targetId));
+        if (dialog.open() != Window.OK) {
+            return;
+        }
+        List<Row> rows = new ArrayList<>(fieldAt(index, PropertyField.TableField.class).rows().get());
+        rows.add(dialog.result());
+        applyRows(index, table, rows, rows.size() - 1);
+    }
+
+    private void editRow(int index, Table table, String targetId) {
+        int sel = table.getSelectionIndex();
+        PropertyField.TableField f = fieldAt(index, PropertyField.TableField.class);
+        List<Row> rows = new ArrayList<>(f.rows().get());
+        if (sel < 0 || sel >= rows.size()) {
+            return;
+        }
+        RowEditDialog dialog = new RowEditDialog(body.getShell(), f.label(), false, f.columns(), f.nested(),
+                rows.get(sel), actionsFor(), classNameBase(targetId));
+        if (dialog.open() != Window.OK) {
+            return;
+        }
+        rows.set(sel, dialog.result());
+        applyRows(index, table, rows, sel);
+    }
+
+    private void removeRow(int index, Table table) {
+        int sel = table.getSelectionIndex();
+        List<Row> rows = new ArrayList<>(fieldAt(index, PropertyField.TableField.class).rows().get());
+        if (sel < 0 || sel >= rows.size()) {
+            return;
+        }
+        rows.remove(sel);
+        applyRows(index, table, rows, Math.min(sel, rows.size() - 1));
+    }
+
+    private void moveRow(int index, Table table, int direction) {
+        int sel = table.getSelectionIndex();
+        List<Row> rows = new ArrayList<>(fieldAt(index, PropertyField.TableField.class).rows().get());
+        int to = sel + direction;
+        if (sel < 0 || to < 0 || to >= rows.size()) {
+            return;
+        }
+        Collections.swap(rows, sel, to);
+        applyRows(index, table, rows, to);
+    }
+
+    /** Hands the complete new row list to the setter. {@code select} is the row to select after the refresh. */
+    private void applyRows(int index, Table table, List<Row> rows, int select) {
+        table.setData(NEXT_SELECTION, select);
+        ICommand command = fieldAt(index, PropertyField.TableField.class).setter().apply(List.copyOf(rows));
+        if (command == null) {
+            table.setData(NEXT_SELECTION, null);
+            return;
+        }
+        host.apply(command);
+    }
+
+    /** Text of a cell: the choice label for CHOICE columns, the stored value otherwise (BOOLEAN shows true, false or empty). */
+    static String cellText(Column column, Row row) {
+        String value = row.get(column.key());
+        if (column.kind() == ColumnKind.CHOICE) {
+            for (Choice choice : column.choices()) {
+                if (choice.value().equals(value)) {
+                    return choice.label();
+                }
+            }
+        }
+        return value;
+    }
+
+    private ClassTypeActions actionsFor() {
+        return new ClassTypeActions(javaTypes, host.project());
+    }
+
+    /** Element name, or its id when unnamed: the base of suggested class names. */
+    private String classNameBase(String targetId) {
+        Element el = targetId.isBlank() ? null : document.findElementById(targetId);
+        String name = el == null ? "" : el.getAttribute("name");
+        return name.isBlank() ? targetId : name;
+    }
+
     // ================================================================ shared control helpers
 
     /**
@@ -733,6 +1100,12 @@ final class PropertiesPanel {
     private Text textField(Composite parent, int labelWidth, String label, String tooltip, boolean multiline,
                            boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit) {
         addLabel(parent, label, tooltip, labelWidth, multiline ? SWT.TOP : SWT.CENTER);
+        return textValue(parent, tooltip, multiline, monospace, editable, current, commit);
+    }
+
+    /** The control part of {@link #textField}: a text in the next grid cell, bound to {@code current}. */
+    private Text textValue(Composite parent, String tooltip, boolean multiline, boolean monospace, boolean editable,
+                           Supplier<String> current, Predicate<String> commit) {
         int style = multiline ? (SWT.MULTI | SWT.WRAP | SWT.V_SCROLL) : SWT.SINGLE;
         Text text = toolkit.createText(parent, "", style);
         GridData gd = fillWidth(multiline ? SWT.TOP : SWT.CENTER);
