@@ -1,16 +1,27 @@
 package com.bpmnstudio.runtime.sample;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
+import com.bpmnstudio.core.command.ICommand;
+import com.bpmnstudio.core.command.SetAttributeCommand;
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.BpmnXml;
+import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.ElementEditCommand;
+import com.bpmnstudio.core.properties.PropertyField;
+import com.bpmnstudio.core.properties.PropertyField.Row;
+import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationCategory;
 import com.bpmnstudio.core.validation.ValidationIssue;
+import com.bpmnstudio.core.xml.BpmnNamespaces;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
 import com.bpmnstudio.runtime.api.PaletteEntryDescriptor;
@@ -58,6 +69,137 @@ public final class AcmeSampleRuntime implements ITargetRuntime {
             return new RuntimeDetectionResult(95, "Found Acme namespace: " + NS_ACME);
         }
         return RuntimeDetectionResult.NONE;
+    }
+
+    /**
+     * Demo of the engine property sections: on a service task, a handler class in {@code acme:handler} and a table of
+     * {@code acme:param} children inside {@code bpmn:extensionElements}.
+     */
+    @Override
+    public List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
+        Element element = document.findElementById(elementId);
+        if (element == null || !"serviceTask".equals(element.getLocalName())) {
+            return List.of();
+        }
+        return List.of(new PropertySection("acme.wiring", "Acme Wiring", List.of(
+                new PropertyField.ClassField("Handler class",
+                        "Runnable that the Acme engine invokes for this task (acme:handler).",
+                        List.of("java.lang.Runnable"),
+                        () -> handler(document, elementId),
+                        value -> setHandler(document, elementId, value.trim())),
+                new PropertyField.TableField("Acme Parameters",
+                        "Parameters passed to the Acme engine (acme:param elements in extensionElements).",
+                        PARAM_COLUMNS, null,
+                        () -> readParams(document, elementId),
+                        rows -> writeParams(document, elementId, rows)))));
+    }
+
+    private static final String ACME_HANDLER = "handler";
+    private static final String PARAM = "param";
+    private static final List<PropertyField.Column> PARAM_COLUMNS = List.of(
+            PropertyField.Column.of("name", "Name", PropertyField.ColumnKind.TEXT, "Parameter name."),
+            PropertyField.Column.of("value", "Value", PropertyField.ColumnKind.EXPRESSION,
+                    "Value, or an expression such as ${order.id}."),
+            new PropertyField.Column("kind", "Kind", "How the value is interpreted.",
+                    PropertyField.ColumnKind.CHOICE,
+                    List.of(new Choice("text", "Text"), new Choice("expression", "Expression"),
+                            new Choice("class", "Java class")),
+                    List.of(), true, true, null, Set.of()),
+            new PropertyField.Column("class", "Class", "Java class, used when Kind is Java class.",
+                    PropertyField.ColumnKind.CLASS, List.of(), List.of(), true, false, "kind", Set.of("class")));
+
+    private static String handler(BpmnDocument document, String elementId) {
+        Element el = document.findElementById(elementId);
+        return el == null ? "" : el.getAttributeNS(NS_ACME, ACME_HANDLER);
+    }
+
+    private static ICommand setHandler(BpmnDocument document, String elementId, String value) {
+        if (value.equals(handler(document, elementId))) {
+            return null;
+        }
+        return new SetAttributeCommand(document, elementId, NS_ACME, "acme:" + ACME_HANDLER, ACME_HANDLER,
+                value.isEmpty() ? null : value);
+    }
+
+    private static List<Row> readParams(BpmnDocument document, String elementId) {
+        List<Row> rows = new ArrayList<>();
+        Element ext = extensionElements(document, elementId);
+        if (ext == null) {
+            return rows;
+        }
+        for (Node n = ext.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof Element p && NS_ACME.equals(p.getNamespaceURI()) && PARAM.equals(p.getLocalName())) {
+                Map<String, String> cells = new LinkedHashMap<>();
+                for (PropertyField.Column column : PARAM_COLUMNS) {
+                    cells.put(column.key(), p.getAttribute(column.key()));
+                }
+                rows.add(new Row(cells));
+            }
+        }
+        return rows;
+    }
+
+    /** Replaces the acme:param children with the rows. Cells of hidden columns are "" and are not written. */
+    private static ICommand writeParams(BpmnDocument document, String elementId, List<Row> rows) {
+        if (readParams(document, elementId).equals(rows)) {
+            return null;
+        }
+        return new ElementEditCommand(document, "Edit Acme Parameters", elementId, el -> {
+            Element ext = BpmnXml.findChild(el, "extensionElements");
+            if (ext == null) {
+                ext = createExtensionElements(el);
+            }
+            for (Node n = ext.getFirstChild(); n != null; ) {
+                Node next = n.getNextSibling();
+                if (n instanceof Element p && NS_ACME.equals(p.getNamespaceURI()) && PARAM.equals(p.getLocalName())) {
+                    ext.removeChild(p);
+                }
+                n = next;
+            }
+            for (Row row : rows) {
+                Element param = el.getOwnerDocument().createElementNS(NS_ACME, "acme:" + PARAM);
+                for (PropertyField.Column column : PARAM_COLUMNS) {
+                    String value = row.get(column.key());
+                    if (!value.isEmpty()) {
+                        param.setAttribute(column.key(), value);
+                    }
+                }
+                ext.appendChild(param);
+            }
+            if (!hasElementChildren(ext)) {
+                el.removeChild(ext);
+            }
+        });
+    }
+
+    private static Element extensionElements(BpmnDocument document, String elementId) {
+        Element el = document.findElementById(elementId);
+        return el == null ? null : BpmnXml.findChild(el, "extensionElements");
+    }
+
+    /** Creates bpmn:extensionElements directly after any documentation children, as the schema orders them. */
+    private static Element createExtensionElements(Element owner) {
+        String prefix = owner.getPrefix();
+        Element ext = owner.getOwnerDocument().createElementNS(BpmnNamespaces.BPMN2,
+                prefix == null ? "extensionElements" : prefix + ":extensionElements");
+        Element lastDocumentation = null;
+        for (Element child : BpmnXml.bpmnChildren(owner)) {
+            if ("documentation".equals(child.getLocalName())) {
+                lastDocumentation = child;
+            }
+        }
+        Node anchor = lastDocumentation != null ? lastDocumentation.getNextSibling() : owner.getFirstChild();
+        owner.insertBefore(ext, anchor);
+        return ext;
+    }
+
+    private static boolean hasElementChildren(Element parent) {
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof Element) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

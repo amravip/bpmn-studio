@@ -13,6 +13,7 @@ import java.util.Map;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IResourceChangeEvent;
@@ -169,6 +170,11 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             if (renderer != null) {
                 renderer.addCustomTask(task.baseBpmnType(), task.name());
             }
+        }
+
+        @Override
+        public IProject project() {
+            return getEditorInput() instanceof IFileEditorInput fileInput ? fileInput.getFile().getProject() : null;
         }
     };
 
