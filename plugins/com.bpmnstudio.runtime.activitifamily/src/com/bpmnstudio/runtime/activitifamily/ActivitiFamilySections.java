@@ -182,13 +182,16 @@ final class ActivitiFamilySections {
                     bool(child("signalEventDefinition"), "Asynchronous", "Throw the signal asynchronously.",
                             "async", true, false, "Set signal asynchronous")));
         }
-        if ("boundaryEvent".equals(ln) && d.flowable() && BpmnXml.findChild(el, "errorEventDefinition") != null) {
-            out.add(sec("errorBoundary", "Error boundary variables",
-                    text(SELF, "Error variable name", "Variable that receives the error.", "errorVariableName",
-                            true, false, "Set error variable name"),
-                    bool(SELF, "Error variable local scope", "Store the error variable in local scope.",
+        // Flowable reads these from the errorEventDefinition of an error boundary or error start event.
+        if (("boundaryEvent".equals(ln) || "startEvent".equals(ln)) && d.flowable()
+                && BpmnXml.findChild(el, "errorEventDefinition") != null) {
+            Function<Element, Element> errorDef = child("errorEventDefinition");
+            out.add(sec("errorVariables", "Error variables",
+                    text(errorDef, "Error variable name", "Variable that receives the caught error.",
+                            "errorVariableName", true, false, "Set error variable name"),
+                    bool(errorDef, "Error variable local scope", "Store the error variable in local scope.",
                             "errorVariableLocalScope", true, false, "Set error variable local scope"),
-                    bool(SELF, "Error variable transient", "Do not persist the error variable.",
+                    bool(errorDef, "Error variable transient", "Do not persist the error variable.",
                             "errorVariableTransient", true, false, "Set error variable transient")));
         }
         return List.copyOf(out);

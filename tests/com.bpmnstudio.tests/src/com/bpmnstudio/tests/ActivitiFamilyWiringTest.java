@@ -189,6 +189,31 @@ public class ActivitiFamilyWiringTest {
         assertTrue(flw.stream().anyMatch(s -> s.id().equals("flowable.implementation")));
     }
 
+    @Test
+    void flowableErrorVariablesAreWrittenOnTheErrorEventDefinition() throws IOException {
+        BpmnDocument doc = BpmnDocument.fromString("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                                   id="Definitions_1" targetNamespace="http://example.org/bpmn">
+                  <bpmn2:process id="Process_1" isExecutable="true">
+                    <bpmn2:serviceTask id="Service_1" name="Call"/>
+                    <bpmn2:boundaryEvent id="Catch_1" attachedToRef="Service_1">
+                      <bpmn2:errorEventDefinition id="ErrDef_1"/>
+                    </bpmn2:boundaryEvent>
+                  </bpmn2:process>
+                </bpmn2:definitions>
+                """);
+        CommandStack stack = new CommandStack();
+        assertTrue(sections(new ActivitiTargetRuntime(), doc, "Catch_1").stream()
+                .noneMatch(s -> s.id().endsWith(".errorVariables")), "Flowable only");
+        TextField name = (TextField) field(new FlowableTargetRuntime().getPropertySections(doc, "Catch_1"),
+                "flowable.errorVariables", "Error variable name");
+        String after = exec(doc, stack, name.setter().apply("caughtError"));
+        assertTrue(after.matches("(?s).*<bpmn2:errorEventDefinition[^>]*flowable:errorVariableName=\"caughtError\".*"),
+                after);
+        assertFalse(after.matches("(?s).*<bpmn2:boundaryEvent[^>]*errorVariableName.*"), after);
+    }
+
     // ================================================================ implementation and expressions
 
     @Test

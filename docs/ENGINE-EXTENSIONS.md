@@ -112,7 +112,7 @@ Built-in task field names:
 | Signal scope | `scope="processInstance"` on `<signal>` | A | no |
 | Async signal throw | `async="true"` on signalEventDefinition | A | yes |
 | Terminate all | `terminateAll="true"`, `terminateMultiInstance` | A | yes |
-| Error variables | `errorVariableName`, `errorVariableLocalScope`, `errorVariableTransient` | F | yes |
+| Error variables | `errorVariableName`, `errorVariableLocalScope`, `errorVariableTransient` on `errorEventDefinition` | F | yes |
 
 ## Coverage today
 
