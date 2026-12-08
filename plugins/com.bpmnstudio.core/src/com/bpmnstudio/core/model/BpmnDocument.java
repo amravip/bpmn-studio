@@ -1,6 +1,5 @@
 package com.bpmnstudio.core.model;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -11,11 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
-
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -24,7 +18,9 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import com.bpmnstudio.core.xml.BpmnNamespaces;
+import com.bpmnstudio.core.xml.DomWriter;
 import com.bpmnstudio.core.xml.LossySerializationException;
+import com.bpmnstudio.core.xml.SourceFormatting;
 import com.bpmnstudio.core.xml.XmlPreservationMerger;
 import com.bpmnstudio.core.xml.XmlSecurity;
 
@@ -63,6 +59,7 @@ public final class BpmnDocument {
                 throw new IOException("Document root is not an OMG BPMN 2.0 <definitions> element.");
             }
             Charset detected = detectCharset(parsed);
+            SourceFormatting.capture(parsed, rawBytes, detected);
             BpmnDocument doc = new BpmnDocument(rawBytes, detected, parsed);
             doc.inspectReadOnlyConditions();
             return doc;
@@ -145,6 +142,7 @@ public final class BpmnDocument {
                     "Graphical modification blocked in read-only mode: " + graphicalReadOnlyReason);
         }
         Document merged = XmlPreservationMerger.mergeGraphicalUpdate(this.dom, rendererXml);
+        SourceFormatting.copyDocumentSource(this.dom, merged);
         this.dom = merged;
         this.dirty = true;
     }
@@ -165,6 +163,7 @@ public final class BpmnDocument {
                 || !BpmnNamespaces.BPMN2.equals(root.getNamespaceURI())) {
             throw new IOException("Source XML root must be a BPMN 2.0 <definitions> element.");
         }
+        SourceFormatting.capture(parsed, bytes, charset);
         this.dom = parsed;
         this.dirty = true;
     }
@@ -174,7 +173,10 @@ public final class BpmnDocument {
      */
     public void restoreXmlSnapshot(String xmlSnapshot, boolean wasDirty) throws IOException {
         try {
-            this.dom = XmlSecurity.parseSecurely(xmlSnapshot.getBytes(charset));
+            byte[] bytes = xmlSnapshot.getBytes(charset);
+            Document parsed = XmlSecurity.parseSecurely(bytes);
+            SourceFormatting.capture(parsed, bytes, charset);
+            this.dom = parsed;
             this.dirty = wasDirty;
         } catch (Exception e) {
             throw new IOException("Failed to restore XML snapshot: " + e.getMessage(), e);
@@ -212,16 +214,13 @@ public final class BpmnDocument {
         return new String(toBytes(), charset);
     }
 
+    /**
+     * Serializes a DOM while keeping the source formatting captured at load time (attribute order and quotes,
+     * whitespace, declaration, newline style). See {@link DomWriter}.
+     */
     public static byte[] serializeDom(Document document, Charset charset) throws IOException {
         try {
-            Transformer transformer = XmlSecurity.newSecureTransformerFactory().newTransformer();
-            transformer.setOutputProperty(OutputKeys.ENCODING, charset.name());
-            transformer.setOutputProperty(OutputKeys.METHOD, "xml");
-            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
-            transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            transformer.transform(new DOMSource(document), new StreamResult(out));
-            return out.toByteArray();
+            return DomWriter.toBytes(document, charset);
         } catch (Exception e) {
             throw new IOException("XML serialization failed: " + e.getMessage(), e);
         }

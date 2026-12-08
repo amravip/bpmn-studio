@@ -63,6 +63,9 @@ public final class XmlPreservationMerger {
             throw new LossySerializationException("Updated XML root is not a valid BPMN 2.0 definitions element.");
         }
 
+        // 0. Carry the source formatting (attribute order, quotes) of the original nodes over to the rebuilt ones
+        SourceFormatting.copyElementSource(origRoot, updRoot);
+
         // 1. Preserve all namespace declarations from original root (including prefixes used only in QName values)
         Map<String, String> origNamespaces = collectNamespaceDecls(origRoot);
         for (Map.Entry<String, String> ns : origNamespaces.entrySet()) {
@@ -85,6 +88,7 @@ public final class XmlPreservationMerger {
             Element origEl = origById.get(entry.getKey());
             if (origEl != null) {
                 Element updEl = entry.getValue();
+                SourceFormatting.copyElementSource(origEl, updEl);
                 preserveUnknownAttributes(origEl, updEl);
                 preserveExtensionElements(origEl, updEl, updatedDoc);
                 preserveCdataWrappers(origEl, updEl, updatedDoc);
