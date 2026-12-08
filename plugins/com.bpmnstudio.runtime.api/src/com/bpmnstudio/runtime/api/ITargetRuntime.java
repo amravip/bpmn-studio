@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
 
@@ -47,6 +48,19 @@ public interface ITargetRuntime {
     }
 
     default List<PropertyDescriptor> getPropertyDescriptors(String bpmnElementLocalName) {
+        return List.of();
+    }
+
+    /**
+     * Engine-specific property sections for one element, shown after the core BPMN sections. Unlike
+     * {@link #getPropertyDescriptors(String)}, sections can edit nested extension XML (listeners, field
+     * injection, form properties, variable mappings) through table and class fields. Every setter must
+     * return a single undoable command. Called on the UI thread for each refresh, so it must be cheap and
+     * must never mutate the document.
+     *
+     * @param elementId id of the selected element; never blank
+     */
+    default List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
         return List.of();
     }
 

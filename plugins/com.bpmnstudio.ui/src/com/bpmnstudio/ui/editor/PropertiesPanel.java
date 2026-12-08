@@ -261,6 +261,9 @@ final class PropertiesPanel {
             case PropertyField.ReferenceField f -> "R:" + f.label() + '|' + f.tooltip() + '|' + f.kind() + '|'
                     + (f.createNewNamed() != null) + '|' + referenceEntries(f);
             case PropertyField.ActionField f -> "A:" + f.label() + '|' + f.tooltip() + '|' + f.enabled();
+            case PropertyField.ClassField f -> "J:" + f.label() + '|' + f.tooltip() + '|' + f.supertypes();
+            case PropertyField.TableField f -> "L:" + f.label() + '|' + f.tooltip() + '|' + f.columns() + '|'
+                    + f.nested();
         };
     }
 
