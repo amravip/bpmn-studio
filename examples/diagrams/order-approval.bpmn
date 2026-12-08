@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample for BPMN Studio: a generic (engine-neutral) order approval process.
+     It also carries a vendor extension, a CDATA condition and this comment,
+     so you can check that graphical edits preserve them (zero-loss round-trip). -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:acme="http://example.com/schema/acme-workflow"
+                  id="Definitions_OrderApproval"
+                  targetNamespace="http://example.com/bpmn/order-approval">
+  <bpmn:process id="Process_OrderApproval" name="Order Approval" isExecutable="true">
+    <bpmn:documentation>Reviews an incoming order and either ships it or notifies the customer.</bpmn:documentation>
+    <bpmn:startEvent id="Start_OrderReceived" name="Order received">
+      <bpmn:outgoing>Flow_ToReview</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Review" name="Review order">
+      <bpmn:documentation>A sales clerk checks stock and payment details.</bpmn:documentation>
+      <bpmn:extensionElements>
+        <acme:sla hours="24" escalateTo="sales-lead"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_ToReview</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToDecision</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?" default="Flow_No">
+      <bpmn:incoming>Flow_ToDecision</bpmn:incoming>
+      <bpmn:outgoing>Flow_Yes</bpmn:outgoing>
+      <bpmn:outgoing>Flow_No</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Ship" name="Ship order">
+      <bpmn:incoming>Flow_Yes</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToShipped</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_Notify" name="Notify customer">
+      <bpmn:incoming>Flow_No</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToRejected</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_Shipped" name="Order shipped">
+      <bpmn:incoming>Flow_ToShipped</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Rejected" name="Order rejected">
+      <bpmn:incoming>Flow_ToRejected</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_ToReview" sourceRef="Start_OrderReceived" targetRef="Task_Review"/>
+    <bpmn:sequenceFlow id="Flow_ToDecision" sourceRef="Task_Review" targetRef="Gateway_Approved"/>
+    <bpmn:sequenceFlow id="Flow_Yes" name="Yes" sourceRef="Gateway_Approved" targetRef="Task_Ship">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression"><![CDATA[${approved && total < 10000}]]></bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_No" name="No" sourceRef="Gateway_Approved" targetRef="Task_Notify"/>
+    <bpmn:sequenceFlow id="Flow_ToShipped" sourceRef="Task_Ship" targetRef="End_Shipped"/>
+    <bpmn:sequenceFlow id="Flow_ToRejected" sourceRef="Task_Notify" targetRef="End_Rejected"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_OrderApproval">
+    <bpmndi:BPMNPlane id="Plane_OrderApproval" bpmnElement="Process_OrderApproval">
+      <bpmndi:BPMNShape id="Shape_Start_OrderReceived" bpmnElement="Start_OrderReceived">
+        <dc:Bounds x="152" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Review" bpmnElement="Task_Review">
+        <dc:Bounds x="240" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Gateway_Approved" bpmnElement="Gateway_Approved" isMarkerVisible="true">
+        <dc:Bounds x="395" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Ship" bpmnElement="Task_Ship">
+        <dc:Bounds x="500" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_Notify" bpmnElement="Task_Notify">
+        <dc:Bounds x="500" y="290" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Shipped" bpmnElement="End_Shipped">
+        <dc:Bounds x="652" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_Rejected" bpmnElement="End_Rejected">
+        <dc:Bounds x="652" y="312" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_ToReview" bpmnElement="Flow_ToReview">
+        <di:waypoint x="188" y="200"/>
+        <di:waypoint x="240" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_ToDecision" bpmnElement="Flow_ToDecision">
+        <di:waypoint x="340" y="200"/>
+        <di:waypoint x="395" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Yes" bpmnElement="Flow_Yes">
+        <di:waypoint x="445" y="200"/>
+        <di:waypoint x="500" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_No" bpmnElement="Flow_No">
+        <di:waypoint x="420" y="225"/>
+        <di:waypoint x="420" y="330"/>
+        <di:waypoint x="500" y="330"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_ToShipped" bpmnElement="Flow_ToShipped">
+        <di:waypoint x="600" y="200"/>
+        <di:waypoint x="652" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_ToRejected" bpmnElement="Flow_ToRejected">
+        <di:waypoint x="600" y="330"/>
+        <di:waypoint x="652" y="330"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -92,6 +92,12 @@ jobs:
           ./mvnw -B -ntp -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
           -Dbpmnstudio.version=${{ steps.meta.outputs.version }}
 
+      - name: Build and test the CLI validator (bpmn-studio-cli-<version>.jar)
+        run: >
+          ./mvnw -B -ntp -f tools/bpmn-studio-cli/pom.xml clean verify
+          -Dbpmnstudio.version=${{ steps.meta.outputs.version }}
+          -Drevision=${{ steps.meta.outputs.version }}
+
       - name: Stage update site on gh-pages branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,6 +140,11 @@ jobs:
 
           Offline: download \`com.bpmnstudio.repository-$VERSION.zip\` below and use **Add… → Archive…**.
           Verify it with the attached \`.sha256\`. A CycloneDX SBOM is attached as well.
+
+          ## Command-line validator for CI
+          \`bpmn-studio-cli-$VERSION.jar\` (Java 21) validates \`.bpmn\` and \`.bpmn2\` files with the same XSD, core and runtime rules as the editor:
+          \`java -jar bpmn-studio-cli-$VERSION.jar validate --format junit --output report.xml models/\`
+          Exit codes: 0 passed, 1 issues at or above \`--fail-on\`, 2 usage error.
           EOF
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "" >> notes.md
@@ -145,4 +156,5 @@ jobs:
             repository/target/com.bpmnstudio.repository-$VERSION.zip \
             repository/target/com.bpmnstudio.repository-$VERSION.zip.sha256 \
             repository/target/bpmn-studio-sbom.json \
-            repository/target/bpmn-studio-sbom.xml
+            repository/target/bpmn-studio-sbom.xml \
+            tools/bpmn-studio-cli/target/bpmn-studio-cli-$VERSION.jar

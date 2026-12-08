@@ -65,6 +65,56 @@ Update-site artifacts are PGP-signed. The public key is in [`releng/signing-key.
 - Fingerprint: `F896 9F23 770B 4B48 93F9  58FD D0A8 A0D9 DCD1 AF8C`
 - Eclipse shows this key in the trust dialog on first install; check that the fingerprint matches.
 
+## Validate BPMN files in CI
+
+`bpmn-studio-cli-<version>.jar` is attached to every [release](https://github.com/amravip/bpmn-studio/releases). It runs the same validation as the editor (OMG BPMN 2.0 XSD, core rules and target-runtime rules) without a GUI, and needs Java 21 or newer.
+
+```bash
+# Validate every .bpmn / .bpmn2 file under models/ (directories are scanned recursively)
+java -jar bpmn-studio-cli-1.0.0.jar validate models/
+
+# JUnit XML for CI test reporters; fail only on errors (the default)
+java -jar bpmn-studio-cli-1.0.0.jar validate --format junit --output bpmn-report.xml models/
+
+# Force a runtime profile instead of per-file detection; list the valid ids first
+java -jar bpmn-studio-cli-1.0.0.jar --list-runtimes
+java -jar bpmn-studio-cli-1.0.0.jar validate --runtime com.bpmnstudio.runtime.jbpm.7 --fail-on warning models/
+```
+
+Text output prints one line per issue, `path:elementId: SEVERITY ruleId message`, followed by a summary line:
+
+```
+examples/diagrams/validation-errors.bpmn:End_Done: ERROR core.endEvent.outgoingFlow End event 'End_Done' cannot have an outgoing sequence flow ('Flow_OutOfEnd').
+examples/diagrams/validation-errors.bpmn:Task_Orphan: WARNING core.flowNode.disconnected Flow node 'Task_Orphan' has no incoming or outgoing sequence flows in executable process.
+Checked 1 file(s): 3 error(s), 1 warning(s), 0 info(s); 1 file(s) at or above fail-on=error: FAILED
+```
+
+| Option | Values (default) | Meaning |
+|---|---|---|
+| `--runtime` | `auto`, `generic`, or a runtime id (`auto`) | `auto` detects the runtime per file; an unknown id is a usage error |
+| `--fail-on` | `error`, `warning`, `never` (`error`) | Lowest severity that makes the run fail |
+| `--format` | `text`, `json`, `junit` (`text`) | JSON is `{files:[{path, runtime, issues}], summary}`; JUnit has one failure per failing file |
+| `--output` | file path | Write the report to a file; stdout then gets only the summary line |
+| `--list-runtimes` | | Print runtime ids and names, then exit |
+
+Exit codes: `0` no issue at or above the threshold, `1` issues at or above the threshold, `2` usage error, unreadable path or no input files. A file that cannot be parsed (malformed XML, DOCTYPE or external entities, or over the size limit) is reported as an `ERROR` for that file and does not stop the run. The tool never fetches anything over the network and never runs scripts or expressions from the models. Directory scans skip `target/`, `node_modules/` and `.git/`, and do not follow symlinks.
+
+GitHub Actions example, pinned to a release:
+
+```yaml
+- name: Validate BPMN files
+  env:
+    GH_TOKEN: ${{ github.token }}
+    BPMN_STUDIO_VERSION: "1.0.0"
+  run: |
+    gh release download "v$BPMN_STUDIO_VERSION" --repo amravip/bpmn-studio \
+      --pattern "bpmn-studio-cli-$BPMN_STUDIO_VERSION.jar" --dir "$RUNNER_TEMP"
+    java -jar "$RUNNER_TEMP/bpmn-studio-cli-$BPMN_STUDIO_VERSION.jar" \
+      validate --format junit --output bpmn-report.xml models/
+```
+
+Without `gh`, download the same asset with `curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.0.0/bpmn-studio-cli-1.0.0.jar`.
+
 ## License
 
 Original source code is licensed under the **Apache License, Version 2.0 (Apache-2.0)** (`LICENSE`). See `NOTICE` for third-party licenses including the `bpmn.io` License.

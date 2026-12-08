@@ -44,6 +44,14 @@ jobs:
       - name: Run isolated jBPM 7.74.1.Final engine execution tests
         run: ./mvnw -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
 
+      - name: Build and test the CLI validator, then smoke-run the shaded jar
+        shell: bash
+        run: |
+          ./mvnw -B -ntp -f tools/bpmn-studio-cli/pom.xml clean verify
+          JAR=$(ls tools/bpmn-studio-cli/target/bpmn-studio-cli-*.jar)
+          java -jar "$JAR" validate examples/diagrams/order-approval.bpmn
+          java -jar "$JAR" validate examples/diagrams/jbpm-order-approval.bpmn2
+
       - name: Upload p2 repository, checksum, and SBOM artifacts
         if: matrix.os == 'windows-latest' && matrix.java == '21'
         uses: actions/upload-artifact@v4
