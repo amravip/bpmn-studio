@@ -54,6 +54,13 @@ Generated release artifacts under `repository/target/`:
 4. Complete the wizard and restart Eclipse.
 5. Create a diagram via **File > New > Other... > BPMN Studio > BPMN 2.0 Diagram**, or open any existing `.bpmn` / `.bpmn2` file.
 
+## Verifying Releases
+
+Update-site artifacts are PGP-signed. The public key is in [`releng/signing-key.asc`](releng/signing-key.asc):
+
+- Fingerprint: `F896 9F23 770B 4B48 93F9  58FD D0A8 A0D9 DCD1 AF8C`
+- Eclipse shows this key in the trust dialog on first install; check that the fingerprint matches.
+
 ## License
 
 Original source code is licensed under the **Apache License, Version 2.0 (Apache-2.0)** (`LICENSE`). See `NOTICE` for third-party licenses including the `bpmn.io` License.
