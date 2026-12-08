@@ -1,0 +1,122 @@
+# Activiti and Flowable XML extensions
+
+What developers add by hand to `.bpmn` files for Activiti (`xmlns:activiti="http://activiti.org/bpmn"`)
+and Flowable (`xmlns:flowable="http://flowable.org/bpmn"`), and what BPMN Studio edits today.
+This is the specification for roadmap item 1b (engine wiring in the properties panel).
+
+**Sources (checked 2026-12-08):**
+- the attribute and element names in each engine's XML converter, `BpmnXMLConstants.java`:
+  - Activiti tag `activiti-6.0.0`;
+  - Flowable `main`;
+- the Activiti 6 user guide;
+- the Flowable BPMN constructs guide.
+
+Not yet checked against Activiti 7 sources.
+
+**Key fact:** every name in the Activiti 6 converter also exists in Flowable, with the same element
+structure. Only the prefix differs. Flowable adds more (column F only below). One shared
+editor design can serve both engines, with Flowable-only features switched on per runtime.
+
+Legend: **A** = Activiti 6 and Flowable, **F** = Flowable only. *Today* = editable in BPMN Studio 1.1.
+
+## Service task and other Java-backed activities
+
+| What | XML (prefix `activiti:` or `flowable:`) | Engines | Today |
+|---|---|---|---|
+| Java class | `class="com.acme.MyDelegate"` | A | yes |
+| Delegate bean | `delegateExpression="${myBean}"` | A | yes |
+| Method expression | `expression="#{svc.call(execution)}"` | A | yes |
+| Result variable | `resultVariableName="r"` (Flowable also `resultVariable`) | A | no |
+| Store result locally / transient | `useLocalScopeForResultVariable`, `storeResultVariableAsTransient` | F | no |
+| Skip | `skipExpression="${skip}"` | A | no |
+| Triggerable (wait for signal) | `triggerable="true"` | F | no |
+| Built-in type | `type="mail" \| "shell" \| "camel" \| "mule"`; F adds `"http"`, `"external-worker"` (`topic=`), `"dmn"`, `"send-event"`, `"case"` | A / F | no |
+| Field injection | `<field name="x" stringValue="..."/>`, `expression="${..}"`, or child `<string>` / `<expression>` | A | no |
+| Exception → BPMN error | `<mapException errorCode="E1" includeChildExceptions="true">com.acme.Ex</mapException>` | A | no |
+
+Built-in task field names:
+- **mail:** to, from, subject, cc, bcc, charset, html, text, htmlVar, textVar, ignoreException, exceptionVariableName.
+- **shell:** command, arg1–arg5, wait, redirectError, cleanEnv, outputVariable, errorCodeVariable, directory.
+- **http (F):**
+  - request: requestMethod, requestUrl, requestHeaders, requestBody, requestTimeout, disallowRedirects;
+  - status and error handling: failStatusCodes, handleStatusCodes, ignoreException;
+  - saving variables: saveRequestVariables, saveResponseParameters, saveResponseParametersTransient, saveResponseVariableAsJson, resultVariablePrefix.
+
+## Listeners (any process, activity, event or sequence flow, inside `extensionElements`)
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Execution listener | `<executionListener event="start\|end\|take" class\|expression\|delegateExpression="..."/>` with optional nested `<field>` | A | no |
+| Task listener (user task) | `<taskListener event="create\|assignment\|complete\|delete" class\|expression\|delegateExpression="..."/>` | A | no |
+| Transaction phase | `onTransaction="committed\|rolled-back\|before-commit"` | A | no |
+| Script listener | `type="script"` with `<script language="groovy">…</script>` | F | no |
+| Engine event listener (process) | `<eventListener events="TASK_CREATED,..." entityType="task" class\|delegateExpression="..." throwEvent="signal\|message\|error" .../>` | A | no |
+
+## User task
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Assignee | `assignee="${initiator}"` | A | yes |
+| Candidate users | `candidateUsers="kermit, gonzo"` | A | no |
+| Candidate groups | `candidateGroups="management"` | A | yes |
+| Owner, priority, category | `owner=`, `priority=`, `category=` | A | no |
+| Due date | `dueDate="${date}"` (Date, ISO-8601, or duration `PT30M`) and `businessCalendarName=` | A | no |
+| Form key | `formKey="request"` | A | Flowable only |
+| Form fields | `<formProperty id name type variable expression default datePattern required readable writable>` with `<value id name/>` for enums | A | no |
+| Skip | `skipExpression=` | A | no |
+| Store task id / completer | `taskIdVariableName=`, `taskCompleterVariableName=`, `formFieldValidation=` | F | no |
+| Custom identity link | `<customResource name="businessAdministrator">` + `resourceAssignmentExpression` | A | no |
+
+## Start event and process
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Initiator variable | `initiator="initiator"` on startEvent | A | no |
+| Start form | `formKey=` and `<formProperty>` on startEvent | A | no |
+| Who may start | `candidateStarterUsers=`, `candidateStarterGroups=` on process | A | no |
+
+## Script task
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Language and script | standard `scriptFormat` + `<script>` | BPMN | yes (core) |
+| Result variable | `resultVariable=` | A | no |
+| Auto-store variables | `autoStoreVariables="true"` | A | no |
+
+## Call activity
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Called process | standard `calledElement` | BPMN | yes (core, with workspace picker) |
+| Variable in/out | `<in source\|sourceExpression="..." target="..."/>`, `<out .../>` (F adds `targetExpression`, `variables="all"`) | A / F | no |
+| Inherit variables | `inheritVariables="true"` | A | no |
+| Business key | `businessKey="${key}"`, `inheritBusinessKey="true"` | A | no |
+| Lookup and naming | `calledElementType="key\|id"`, `sameDeployment`, `fallbackToDefaultTenant`, `processInstanceName`, `idVariableName`, `completeAsync` | F | no |
+
+## Async, jobs, multi-instance
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Async before | `async="true"`, `exclusive="false"` | A | async only |
+| Async leave | `asyncLeave="true"`, `asyncLeaveExclusive` | F | no |
+| Retry policy | `<failedJobRetryTimeCycle>R5/PT7M</failedJobRetryTimeCycle>` | A | no |
+| Collection | `collection="${list}"`, `elementVariable="item"`, `elementIndexVariable` on `multiInstanceLoopCharacteristics` | A | no (core edits cardinality/condition) |
+| Aggregation | `<variableAggregation target="..." >` | F | no |
+
+## Events
+
+| What | XML | Engines | Today |
+|---|---|---|---|
+| Timer definition | standard `timeDate` / `timeDuration` / `timeCycle` | BPMN | yes (core) |
+| Timer end date and calendar | `endDate=` on timeCycle, `businessCalendarName=` | A | no |
+| Signal scope | `scope="processInstance"` on `<signal>` | A | no |
+| Async signal throw | `async="true"` on signalEventDefinition | A | no |
+| Terminate all | `terminateAll="true"`, `terminateMultiInstance` | A | no |
+| Error variables | `errorVariableName`, `errorVariableLocalScope`, `errorVariableTransient` | F | no |
+
+## Coverage today
+
+Activiti and Flowable each expose 6–7 attributes: class, delegateExpression and expression on
+service tasks, async, assignee and candidateGroups (plus formKey for Flowable). Everything held in
+nested elements (listeners, fields, form properties, in/out mappings, retry cycles) still requires
+the XML Source tab.
