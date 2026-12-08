@@ -47,6 +47,11 @@ public final class ActivitiTargetRuntime implements ITargetRuntime {
     }
 
     @Override
+    public String getNewDiagramTargetNamespace() {
+        return "http://www.activiti.org/processdef";
+    }
+
+    @Override
     public Map<String, String> getVendorNamespaces() {
         return Map.of(ActivitiDialect.ACTIVITI.preferredPrefix(), NS_ACTIVITI);
     }

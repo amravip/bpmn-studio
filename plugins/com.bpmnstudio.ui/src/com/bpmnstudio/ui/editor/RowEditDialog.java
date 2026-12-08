@@ -104,7 +104,7 @@ final class RowEditDialog extends TitleAreaDialog {
      * "Execution listeners" gives "Execution Listener".
      */
     static String rowName(String tableLabel) {
-        String[] words = tableLabel.trim().split("\s+");
+        String[] words = tableLabel.trim().split("\\s+");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < words.length; i++) {
             String w = words[i];

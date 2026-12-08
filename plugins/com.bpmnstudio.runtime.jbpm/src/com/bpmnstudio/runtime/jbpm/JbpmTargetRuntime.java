@@ -50,6 +50,11 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
     }
 
     @Override
+    public String getNewDiagramTargetNamespace() {
+        return "http://www.jboss.org/drools";
+    }
+
+    @Override
     public Map<String, String> getVendorNamespaces() {
         return Map.of(
                 "drools", NS_DROOLS,

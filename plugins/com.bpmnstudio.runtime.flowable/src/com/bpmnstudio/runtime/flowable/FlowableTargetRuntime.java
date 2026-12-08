@@ -47,6 +47,11 @@ public final class FlowableTargetRuntime implements ITargetRuntime {
     }
 
     @Override
+    public String getNewDiagramTargetNamespace() {
+        return "http://www.flowable.org/processdef";
+    }
+
+    @Override
     public Map<String, String> getVendorNamespaces() {
         return Map.of(ActivitiDialect.FLOWABLE.preferredPrefix(), NS_FLOWABLE);
     }

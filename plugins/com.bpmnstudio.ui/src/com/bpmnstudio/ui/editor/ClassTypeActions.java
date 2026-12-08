@@ -125,7 +125,7 @@ final class ClassTypeActions {
             String local = a.getLocalName() != null ? a.getLocalName() : a.getName();
             if ("class".equals(local)) {
                 String pkg = packageOf(a.getValue());
-                if (pkg.matches("[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*")) {
+                if (pkg.matches("[A-Za-z_$][\\w$]*(\\.[A-Za-z_$][\\w$]*)*")) {
                     counts.merge(pkg, 1, Integer::sum);
                 }
             }

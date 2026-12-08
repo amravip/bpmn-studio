@@ -32,6 +32,14 @@ public interface ITargetRuntime {
     }
 
     /**
+     * The {@code targetNamespace} this engine's own tools write on new diagrams, or {@code null} for the
+     * engine-neutral default. Only used when a diagram is created; existing files are never changed.
+     */
+    default String getNewDiagramTargetNamespace() {
+        return null;
+    }
+
+    /**
      * Inspects a BPMN document for engine-specific namespaces, attributes, or exporter metadata.
      * Must NEVER mutate the document or execute model scripts.
      */

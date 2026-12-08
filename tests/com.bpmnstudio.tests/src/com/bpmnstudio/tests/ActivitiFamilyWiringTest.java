@@ -618,4 +618,29 @@ public class ActivitiFamilyWiringTest {
         stack.redo();
         assertEquals(after, canon(doc));
     }
+
+    @Test
+    void newDiagramsForAnEngineDeclareItsNamespaceAndAreDetectedAsThatEngine() throws Exception {
+        com.bpmnstudio.core.validation.BpmnSchemaValidator schema = new com.bpmnstudio.core.validation.BpmnSchemaValidator();
+        for (var rt : List.of(new ActivitiTargetRuntime(), new FlowableTargetRuntime())) {
+            for (var type : com.bpmnstudio.core.template.BpmnTemplates.TemplateType.values()) {
+                String xml = com.bpmnstudio.core.template.BpmnTemplates.create(type, "orders", "Orders", true,
+                        rt.getNewDiagramTargetNamespace(), rt.getVendorNamespaces());
+                BpmnDocument doc = BpmnDocument.fromString(xml);
+                for (var ns : rt.getVendorNamespaces().entrySet()) {
+                    assertEquals(ns.getValue(), doc.getNamespaceDeclarations().get(ns.getKey()), rt.getName() + " " + type);
+                }
+                assertEquals(rt.getNewDiagramTargetNamespace(), doc.getDom().getDocumentElement().getAttribute("targetNamespace"));
+                assertTrue(rt.detect(doc).confidence() >= 90, rt.getName() + " should detect its own new diagram");
+                assertEquals(0, schema.validate(doc).stream().filter(i -> i.severity() == ValidationSeverity.ERROR).count(),
+                        rt.getName() + " " + type);
+            }
+        }
+        // Declaring twice never duplicates an attribute.
+        String twice = com.bpmnstudio.core.template.BpmnTemplates.create(
+                com.bpmnstudio.core.template.BpmnTemplates.TemplateType.EMPTY_PROCESS, "p", "P", true, null,
+                Map.of("bpmn2", "urn:other", "activiti", ActivitiTargetRuntime.NS_ACTIVITI));
+        assertEquals(1, twice.split("xmlns:bpmn2=", -1).length - 1);
+        assertNotNull(BpmnDocument.fromString(twice));
+    }
 }

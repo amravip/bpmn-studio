@@ -26,6 +26,30 @@ public final class BpmnTemplates {
     private BpmnTemplates() {
     }
 
+    /**
+     * Like {@link #create(TemplateType, String, String, boolean, String)}, and also declares the given vendor
+     * namespaces (prefix to URI) on {@code definitions}, so the file is recognised as belonging to a target engine
+     * from the start. Prefixes and URIs must be valid; existing declarations are not duplicated.
+     */
+    public static String create(TemplateType type, String processId, String processName,
+                                boolean executable, String targetNamespace, java.util.Map<String, String> namespaces) {
+        String xml = create(type, processId, processName, executable, targetNamespace);
+        if (namespaces == null || namespaces.isEmpty()) {
+            return xml;
+        }
+        StringBuilder decls = new StringBuilder();
+        for (var e : new java.util.TreeMap<>(namespaces).entrySet()) {
+            String prefix = e.getKey();
+            if (prefix.matches("[A-Za-z_][\\w.-]*") && !xml.contains("xmlns:" + prefix + "=")) {
+                decls.append("\n                   xmlns:").append(prefix).append("=\"")
+                        .append(XmlSecurity.escapeHtml(e.getValue())).append('"');
+            }
+        }
+        String anchor = "xmlns:bpmn2=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"";
+        int at = xml.indexOf(anchor);
+        return at < 0 ? xml : xml.substring(0, at + anchor.length()) + decls + xml.substring(at + anchor.length());
+    }
+
     public static String create(TemplateType type, String processId, String processName,
                                 boolean executable, String targetNamespace) {
         String safeId = sanitizeId(processId, "Process_1");
