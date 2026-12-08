@@ -64,6 +64,14 @@ public final class CommandStack {
         fireChanged();
     }
 
+    /**
+     * The command that the next undo reverts, or null when there is nothing to undo. Commands are compared by
+     * identity, so a caller can record this at a save point and test later whether the history is back there.
+     */
+    public ICommand getUndoTop() {
+        return undoStack.peek();
+    }
+
     public String getUndoLabel() {
         return undoStack.isEmpty() ? null : undoStack.peek().getLabel();
     }

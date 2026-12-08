@@ -1,4 +1,5 @@
 import BpmnModeler from 'bpmn-js/lib/Modeler';
+import gridModule from 'diagram-js-grid';
 import 'bpmn-js/dist/assets/diagram-js.css';
 import 'bpmn-js/dist/assets/bpmn-js.css';
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css';
@@ -9,15 +10,32 @@ const readonlyBanner = document.getElementById('readonly-banner');
 
 let readOnlyMode = false;
 let suppressChangeEvents = false;
+let suppressSelectionEvents = false;
 let changeDebounceTimer = null;
 let activeOverlayIds = [];
+let lastMarkers = null;
+let hasImported = false;
+// Background grid. The module shows it by default; the host decides (see setGridVisible).
+let gridVisible = true;
+let darkTheme = false;
+let themeChain = Promise.resolve();
 
-const modeler = new BpmnModeler({
-  container,
-  keyboard: {
-    bindTo: document
-  }
-});
+// bpmn-js reads these colours once, when a Modeler is constructed, so a theme change creates a new Modeler
+// (see switchTheme). Explicit per-element colours (bioc / color:* attributes) still take precedence.
+// Light mode passes no renderer config, which keeps the bpmn-js defaults unchanged.
+const DARK_RENDERER_COLORS = {
+  defaultFillColor: '#2b2b2b',
+  defaultStrokeColor: '#d4d4d4',
+  defaultLabelColor: '#e6e6e6'
+};
+
+function rendererConfig(dark) {
+  return dark ? { bpmnRenderer: { ...DARK_RENDERER_COLORS } } : {};
+}
+
+function applyGridVisibility(instance) {
+  (instance || modeler).get('grid').toggle(gridVisible);
+}
 
 function notifyHost(eventType, payload) {
   try {
@@ -29,41 +47,222 @@ function notifyHost(eventType, payload) {
   }
 }
 
-const eventBus = modeler.get('eventBus');
+// The grid pattern is appended to the root <defs>, which bpmn-js copies into SVG exports. It is decoration,
+// not diagram content, so exports strip it. The result is the same SVG as without a grid.
+const GRID_PATTERN = /<pattern id="djs-grid-pattern-[^"]*"[\s\S]*?<\/pattern>/g;
 
-eventBus.on('selection.changed', (event) => {
-  const selected = (event.newSelection || []).map((el) => ({
-    id: el.id,
-    type: el.type,
-    name: el.businessObject && el.businessObject.name ? el.businessObject.name : ''
-  }));
-  notifyHost('selectionChanged', { elements: selected });
-});
+function createModeler(dark) {
+  const instance = new BpmnModeler({
+    container,
+    additionalModules: [gridModule],
+    keyboard: {
+      bindTo: document
+    },
+    ...rendererConfig(dark)
+  });
 
-eventBus.on('commandStack.changed', () => {
-  if (suppressChangeEvents || readOnlyMode) {
-    return;
-  }
-  if (changeDebounceTimer) {
-    clearTimeout(changeDebounceTimer);
-  }
-  changeDebounceTimer = setTimeout(async () => {
-    try {
-      const { xml } = await modeler.saveXML({ format: true });
-      notifyHost('diagramChanged', { xml });
-    } catch (err) {
-      notifyHost('error', { message: 'Failed to export diagram XML: ' + err.message });
+  const eventBus = instance.get('eventBus');
+
+  // The grid module re-shows the grid on diagram.init; re-apply the host's choice after every import.
+  eventBus.on('import.done', () => applyGridVisibility(instance));
+  applyGridVisibility(instance);
+
+  const baseSaveSVG = instance.saveSVG.bind(instance);
+  instance.saveSVG = async () => {
+    const result = await baseSaveSVG();
+    const svg = result.svg.replace(GRID_PATTERN, '').replace(/<defs><\/defs>/g, '');
+    return { ...result, svg };
+  };
+
+  eventBus.on('selection.changed', (event) => {
+    if (instance !== modeler || suppressSelectionEvents) {
+      return;
     }
-  }, 150);
-});
+    const selected = (event.newSelection || []).map((el) => ({
+      id: el.id,
+      type: el.type,
+      name: el.businessObject && el.businessObject.name ? el.businessObject.name : ''
+    }));
+    notifyHost('selectionChanged', { elements: selected });
+  });
+
+  eventBus.on('commandStack.changed', () => {
+    if (instance !== modeler || suppressChangeEvents || readOnlyMode) {
+      return;
+    }
+    if (changeDebounceTimer) {
+      clearTimeout(changeDebounceTimer);
+    }
+    changeDebounceTimer = setTimeout(async () => {
+      try {
+        const { xml } = await instance.saveXML({ format: true });
+        notifyHost('diagramChanged', { xml });
+      } catch (err) {
+        notifyHost('error', { message: 'Failed to export diagram XML: ' + err.message });
+      }
+    }, 150);
+  });
+
+  return instance;
+}
+
+let modeler = createModeler(false);
+
+function applyMarkers(markers) {
+  const overlays = modeler.get('overlays');
+  const elementRegistry = modeler.get('elementRegistry');
+  for (const id of activeOverlayIds) {
+    try {
+      overlays.remove(id);
+    } catch (_) {
+      // ignore stale overlays
+    }
+  }
+  activeOverlayIds = [];
+  if (!Array.isArray(markers)) return;
+
+  const grouped = new Map();
+  for (const m of markers) {
+    if (!m || !m.elementId) continue;
+    if (!grouped.has(m.elementId)) grouped.set(m.elementId, []);
+    grouped.get(m.elementId).push(m);
+  }
+
+  for (const [elementId, list] of grouped.entries()) {
+    const el = elementRegistry.get(elementId);
+    if (!el) continue;
+    const hasError = list.some((i) => i.severity === 'ERROR');
+    const hasWarning = list.some((i) => i.severity === 'WARNING');
+    const cssClass = hasError
+      ? 'bpmn-studio-badge-error'
+      : hasWarning
+        ? 'bpmn-studio-badge-warning'
+        : 'bpmn-studio-badge-info';
+    const symbol = hasError ? '!' : hasWarning ? '?' : 'i';
+    const tooltip = list.map((i) => `[${i.severity}] ${i.message}`).join('\n');
+
+    const badge = document.createElement('div');
+    badge.className = `bpmn-studio-badge ${cssClass}`;
+    badge.textContent = `${symbol}${list.length > 1 ? list.length : ''}`;
+    badge.title = tooltip;
+
+    const overlayId = overlays.add(elementId, 'validation', {
+      position: { top: -8, right: 8 },
+      html: badge
+    });
+    activeOverlayIds.push(overlayId);
+  }
+}
+
+// Recreates the Modeler with the other colour set and re-imports the current diagram. The viewport, the
+// selection and the markers are restored. No diagramChanged event is sent, no command is created and the
+// host's dirty state is untouched, because the diagram content has not changed.
+async function switchTheme(dark) {
+  if (dark === darkTheme) return;
+
+  const previous = modeler;
+  let xml = null;
+  let viewbox = null;
+  let selectedIds = [];
+
+  if (hasImported) {
+    try {
+      ({ xml } = await previous.saveXML({ format: true }));
+    } catch (err) {
+      notifyHost('error', { message: 'Theme switch failed: ' + (err.message || String(err)) });
+      return;
+    }
+    const box = previous.get('canvas').viewbox();
+    viewbox = { x: box.x, y: box.y, width: box.width, height: box.height };
+    selectedIds = previous.get('selection').get().map((el) => el.id);
+    if (changeDebounceTimer) {
+      // A user edit is still waiting for its debounced event. Send it now, since the old Modeler goes away.
+      clearTimeout(changeDebounceTimer);
+      changeDebounceTimer = null;
+      notifyHost('diagramChanged', { xml });
+    }
+  }
+
+  darkTheme = dark;
+  previous.destroy();
+  activeOverlayIds = [];
+  modeler = createModeler(dark);
+
+  if (xml === null) return;
+
+  suppressChangeEvents = true;
+  suppressSelectionEvents = true;
+  try {
+    await modeler.importXML(xml);
+    modeler.get('canvas').viewbox(viewbox);
+    const elementRegistry = modeler.get('elementRegistry');
+    const toSelect = selectedIds.map((id) => elementRegistry.get(id)).filter(Boolean);
+    if (toSelect.length > 0) {
+      modeler.get('selection').select(toSelect);
+    }
+    applyMarkers(lastMarkers);
+  } catch (err) {
+    notifyHost('error', { message: 'Theme switch failed: ' + (err.message || String(err)) });
+  } finally {
+    suppressChangeEvents = false;
+    suppressSelectionEvents = false;
+  }
+}
+
+// Exports always use the light palette, so dark mode does not leak into SVG or PNG files. The light render is
+// produced by a short-lived offscreen Modeler, so the visible dark canvas is not touched.
+async function renderLightSvg() {
+  const { xml } = await modeler.saveXML({ format: true });
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-100000px;top:0;width:1200px;height:800px;';
+  document.body.appendChild(host);
+  const exporter = new BpmnModeler({ container: host });
+  try {
+    await exporter.importXML(xml);
+    const { svg } = await exporter.saveSVG();
+    return svg;
+  } finally {
+    exporter.destroy();
+    host.remove();
+  }
+}
+
+async function currentSvg() {
+  if (darkTheme) {
+    return renderLightSvg();
+  }
+  const { svg } = await modeler.saveSVG();
+  return svg;
+}
 
 window.BpmnStudioHost = {
-  async importXml(xml) {
+  async importXml(xml, options) {
+    const keepViewport = Boolean(options && options.keepViewport) && hasImported;
+    let previousViewbox = null;
+    let previousSelectionIds = [];
+    if (keepViewport) {
+      const previousCanvas = modeler.get('canvas');
+      const box = previousCanvas.viewbox();
+      previousViewbox = { x: box.x, y: box.y, width: box.width, height: box.height };
+      previousSelectionIds = modeler.get('selection').get().map((el) => el.id);
+    }
     suppressChangeEvents = true;
     try {
       const result = await modeler.importXML(xml);
+      hasImported = true;
       const canvas = modeler.get('canvas');
-      canvas.zoom('fit-viewport', 'auto');
+      if (previousViewbox) {
+        canvas.viewbox(previousViewbox);
+        const elementRegistry = modeler.get('elementRegistry');
+        const toSelect = previousSelectionIds
+          .map((id) => elementRegistry.get(id))
+          .filter(Boolean);
+        if (toSelect.length > 0) {
+          modeler.get('selection').select(toSelect);
+        }
+      } else {
+        canvas.zoom('fit-viewport', 'auto');
+      }
       notifyHost('imported', { warnings: result.warnings || [] });
       return JSON.stringify({ ok: true, warnings: (result.warnings || []).length });
     } catch (err) {
@@ -80,13 +279,17 @@ window.BpmnStudioHost = {
   },
 
   async exportSvg() {
-    const { svg } = await modeler.saveSVG();
-    return svg;
+    try {
+      const svg = await currentSvg();
+      notifyHost('svgExported', { svg });
+    } catch (err) {
+      notifyHost('error', { message: 'SVG export failed: ' + (err.message || String(err)) });
+    }
   },
 
   async exportPng() {
     try {
-      const { svg } = await modeler.saveSVG();
+      const svg = await currentSvg();
       const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(svgBlob);
       const img = new Image();
@@ -180,54 +383,21 @@ window.BpmnStudioHost = {
   },
 
   setMarkers(markers) {
-    const overlays = modeler.get('overlays');
-    const elementRegistry = modeler.get('elementRegistry');
-    for (const id of activeOverlayIds) {
-      try {
-        overlays.remove(id);
-      } catch (_) {
-        // ignore stale overlays
-      }
-    }
-    activeOverlayIds = [];
-    if (!Array.isArray(markers)) return;
+    lastMarkers = Array.isArray(markers) ? markers : null;
+    applyMarkers(lastMarkers);
+  },
 
-    const grouped = new Map();
-    for (const m of markers) {
-      if (!m || !m.elementId) continue;
-      if (!grouped.has(m.elementId)) grouped.set(m.elementId, []);
-      grouped.get(m.elementId).push(m);
-    }
-
-    for (const [elementId, list] of grouped.entries()) {
-      const el = elementRegistry.get(elementId);
-      if (!el) continue;
-      const hasError = list.some((i) => i.severity === 'ERROR');
-      const hasWarning = list.some((i) => i.severity === 'WARNING');
-      const cssClass = hasError
-        ? 'bpmn-studio-badge-error'
-        : hasWarning
-          ? 'bpmn-studio-badge-warning'
-          : 'bpmn-studio-badge-info';
-      const symbol = hasError ? '!' : hasWarning ? '?' : 'i';
-      const tooltip = list.map((i) => `[${i.severity}] ${i.message}`).join('\n');
-
-      const badge = document.createElement('div');
-      badge.className = `bpmn-studio-badge ${cssClass}`;
-      badge.textContent = `${symbol}${list.length > 1 ? list.length : ''}`;
-      badge.title = tooltip;
-
-      const overlayId = overlays.add(elementId, 'validation', {
-        position: { top: -8, right: 8 },
-        html: badge
-      });
-      activeOverlayIds.push(overlayId);
-    }
+  setGridVisible(visible) {
+    gridVisible = Boolean(visible);
+    applyGridVisibility();
   },
 
   setTheme(theme) {
+    const dark = theme === 'dark';
     document.body.classList.remove('theme-light', 'theme-dark');
-    document.body.classList.add(theme === 'dark' ? 'theme-dark' : 'theme-light');
+    document.body.classList.add(dark ? 'theme-dark' : 'theme-light');
+    // Theme switches run one after another, so a quick toggle cannot interleave two re-imports.
+    themeChain = themeChain.then(() => switchTheme(dark));
   },
 
   setReadOnly(isReadOnly, reason) {

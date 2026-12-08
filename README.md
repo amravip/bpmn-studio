@@ -42,8 +42,8 @@ npm --prefix plugins/com.bpmnstudio.renderer/frontend run build
 ```
 
 Generated release artifacts under `repository/target/`:
-- `com.bpmnstudio.repository-1.0.0-SNAPSHOT.zip` (installable offline Eclipse p2 update site)
-- `com.bpmnstudio.repository-1.0.0-SNAPSHOT.zip.sha256` (SHA-256 checksum)
+- `com.bpmnstudio.repository-1.1.0-SNAPSHOT.zip` (installable offline Eclipse p2 update site)
+- `com.bpmnstudio.repository-1.1.0-SNAPSHOT.zip.sha256` (SHA-256 checksum)
 - `bpmn-studio-sbom.json` / `bpmn-studio-sbom.xml` (CycloneDX 1.5 SBOM)
 
 ## Installing into Eclipse (2025-03 through 2026-06+)

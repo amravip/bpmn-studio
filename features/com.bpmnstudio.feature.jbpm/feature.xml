@@ -2,7 +2,7 @@
 <feature
       id="com.bpmnstudio.feature.jbpm"
       label="BPMN Studio — jBPM Runtime Extension (7.74.1.Final)"
-      version="1.0.0.qualifier"
+      version="1.1.0.qualifier"
       provider-name="BPMN Studio Contributors">
    <description>
       Independently installable jBPM 7.74.1.Final target runtime extension with Drools namespace support, custom work item definitions (.wid), human task properties, and runtime validation.

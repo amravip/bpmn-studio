@@ -2,7 +2,7 @@
 <feature
       id="com.bpmnstudio.feature.flowable"
       label="BPMN Studio — Flowable Runtime Extension"
-      version="1.0.0.qualifier"
+      version="1.1.0.qualifier"
       provider-name="BPMN Studio Contributors">
    <description>
       Independently installable Flowable BPMN 2.0 target runtime extension.

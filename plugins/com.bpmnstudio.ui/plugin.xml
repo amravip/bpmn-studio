@@ -18,6 +18,7 @@
             class="com.bpmnstudio.ui.editor.BpmnStudioEditor"
             default="true"
             extensions="bpmn,bpmn2"
+            icon="icons/obj16/bpmn_file.png"
             id="com.bpmnstudio.ui.editor.BpmnStudioEditor"
             name="BPMN Studio Editor">
          <contentTypeBinding contentTypeId="com.bpmnstudio.contentType.bpmn"/>
@@ -33,6 +34,7 @@
       <wizard
             category="com.bpmnstudio.ui.wizardCategory"
             class="com.bpmnstudio.ui.wizard.NewBpmnDiagramWizard"
+            icon="icons/obj16/bpmn_file.png"
             id="com.bpmnstudio.ui.wizard.NewBpmnDiagramWizard"
             name="BPMN 2.0 Diagram">
          <description>Create a new OMG BPMN 2.0 process or collaboration diagram.</description>

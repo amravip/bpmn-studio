@@ -61,6 +61,9 @@
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Gateway_Approved" bpmnElement="Gateway_Approved" isMarkerVisible="true">
         <dc:Bounds x="395" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="391" y="152" width="58" height="14"/>
+        </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_Task_Ship" bpmnElement="Task_Ship">
         <dc:Bounds x="500" y="160" width="100" height="80"/>

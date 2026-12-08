@@ -10,6 +10,7 @@ public final class BpmnUiActivator extends AbstractUIPlugin {
     public static final String PLUGIN_ID = "com.bpmnstudio.ui";
     public static final String PREF_DEFAULT_RUNTIME_ID = "defaultTargetRuntimeId";
     public static final String PREF_DARK_CANVAS = "darkCanvasTheme";
+    public static final String PREF_SHOW_GRID = "showCanvasGrid";
 
     private static BpmnUiActivator plugin;
 
@@ -19,6 +20,7 @@ public final class BpmnUiActivator extends AbstractUIPlugin {
         plugin = this;
         getPreferenceStore().setDefault(PREF_DEFAULT_RUNTIME_ID, GenericBpmnRuntime.ID);
         getPreferenceStore().setDefault(PREF_DARK_CANVAS, false);
+        getPreferenceStore().setDefault(PREF_SHOW_GRID, true);
     }
 
     @Override

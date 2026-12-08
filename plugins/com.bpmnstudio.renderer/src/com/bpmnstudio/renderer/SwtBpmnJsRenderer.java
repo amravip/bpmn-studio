@@ -31,7 +31,9 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     private boolean pendingReadOnly;
     private String pendingReadOnlyReason;
     private boolean pendingDarkTheme;
+    private boolean pendingGridVisible = true;
     private Consumer<byte[]> pendingPngCallback;
+    private Consumer<String> pendingSvgCallback;
 
     @Override
     public void createControl(Composite parent, Listener listener) {
@@ -83,6 +85,7 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
         if ("ready".equals(eventType)) {
             ready = true;
             setDarkTheme(pendingDarkTheme);
+            setGridVisible(pendingGridVisible);
             setReadOnly(pendingReadOnly, pendingReadOnlyReason);
             if (pendingXml != null) {
                 loadXml(pendingXml);
@@ -108,6 +111,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
                 String base64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
                 cb.accept(Base64.getDecoder().decode(base64));
             }
+        } else if ("svgExported".equals(eventType)) {
+            handleSvgExported(extractJsonStringField(payload, "svg"));
         } else if ("customTaskCreated".equals(eventType)) {
             String id = extractJsonStringField(payload, "id");
             if (id != null && listener != null) {
@@ -115,14 +120,42 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             }
         } else if ("error".equals(eventType)) {
             String msg = extractJsonStringField(payload, "message");
+            // A failed export must not leave its callback waiting; the error below is shown to the user instead.
+            pendingSvgCallback = null;
+            pendingPngCallback = null;
             if (listener != null) {
                 listener.onRendererError(msg != null ? msg : payload);
             }
         }
     }
 
+    private void handleSvgExported(String svg) {
+        Consumer<String> cb = pendingSvgCallback;
+        pendingSvgCallback = null;
+        if (cb == null) {
+            return;
+        }
+        if (svg == null || svg.isBlank()) {
+            reportRendererError("SVG export returned no content.");
+            return;
+        }
+        String sanitized;
+        try {
+            sanitized = XmlSecurity.sanitizeSvg(svg);
+        } catch (RuntimeException ex) {
+            reportRendererError("SVG export was rejected by sanitization: " + ex.getMessage());
+            return;
+        }
+        cb.accept(sanitized);
+    }
+
     @Override
     public void loadXml(String xml) {
+        loadXml(xml, false);
+    }
+
+    @Override
+    public void loadXml(String xml, boolean keepViewport) {
         if (browser == null || browser.isDisposed()) {
             return;
         }
@@ -130,7 +163,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             pendingXml = xml;
             return;
         }
-        browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.importXml(" + toJsString(xml) + ");");
+        String options = keepViewport ? ", {keepViewport:true}" : "";
+        browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.importXml(" + toJsString(xml) + options + ");");
     }
 
     @Override
@@ -177,6 +211,14 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     }
 
     @Override
+    public void setGridVisible(boolean visible) {
+        this.pendingGridVisible = visible;
+        if (isUsable()) {
+            browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setGridVisible(" + visible + ");");
+        }
+    }
+
+    @Override
     public void setDarkTheme(boolean dark) {
         this.pendingDarkTheme = dark;
         if (isUsable()) {
@@ -215,13 +257,23 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     }
 
     @Override
-    public String exportSanitizedSvg() {
+    public void requestSvgExport(Consumer<String> onSvgReady) {
         if (!isUsable()) {
-            return "";
+            reportRendererError("The diagram canvas is not ready, so the SVG export was not written.");
+            return;
         }
-        Object result = browser.evaluate(
-                "var svg = document.querySelector('#canvas svg'); return svg ? svg.outerHTML : '';");
-        return XmlSecurity.sanitizeSvg(result != null ? String.valueOf(result) : "");
+        if (pendingSvgCallback != null) {
+            reportRendererError("An SVG export is already in progress.");
+            return;
+        }
+        this.pendingSvgCallback = onSvgReady;
+        browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.exportSvg();");
+    }
+
+    private void reportRendererError(String message) {
+        if (listener != null) {
+            listener.onRendererError(message);
+        }
     }
 
     @Override
@@ -298,6 +350,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
                     case 'n' -> sb.append('\n');
                     case 'r' -> sb.append('\r');
                     case 't' -> sb.append('\t');
+                    case 'b' -> sb.append('\b');
+                    case 'f' -> sb.append('\f');
                     case 'u' -> {
                         if (i + 4 <= json.length()) {
                             sb.append((char) Integer.parseInt(json.substring(i, i + 4), 16));

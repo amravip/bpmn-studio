@@ -1,0 +1,931 @@
+package com.bpmnstudio.ui.editor;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import org.eclipse.jface.dialogs.IMessageProvider;
+import org.eclipse.jface.preference.IPreferenceStore;
+import org.eclipse.jface.preference.JFacePreferences;
+import org.eclipse.jface.resource.JFaceResources;
+import org.eclipse.jface.resource.ResourceManager;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.ControlAdapter;
+import org.eclipse.swt.events.ControlEvent;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Combo;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.Text;
+import org.eclipse.ui.forms.events.ExpansionAdapter;
+import org.eclipse.ui.forms.events.ExpansionEvent;
+import org.eclipse.ui.forms.events.HyperlinkAdapter;
+import org.eclipse.ui.forms.events.HyperlinkEvent;
+import org.eclipse.ui.forms.widgets.ExpandableComposite;
+import org.eclipse.ui.forms.widgets.Form;
+import org.eclipse.ui.forms.widgets.FormToolkit;
+import org.eclipse.ui.forms.widgets.Hyperlink;
+import org.eclipse.ui.forms.widgets.ScrolledForm;
+import org.eclipse.ui.forms.widgets.Section;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+
+import com.bpmnstudio.core.command.ICommand;
+import com.bpmnstudio.core.command.SetAttributeCommand;
+import com.bpmnstudio.core.command.SetDocumentationCommand;
+import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.BpmnPropertySections;
+import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.PropertyField;
+import com.bpmnstudio.core.properties.PropertySection;
+import com.bpmnstudio.core.properties.ReferenceKind;
+import com.bpmnstudio.core.xml.BpmnNamespaces;
+import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
+import com.bpmnstudio.runtime.api.ITargetRuntime;
+import com.bpmnstudio.runtime.api.PropertyDescriptor;
+import com.bpmnstudio.ui.BpmnImages;
+import com.bpmnstudio.ui.BpmnUiActivator;
+
+/**
+ * Element properties panel built on Eclipse Forms (UX-GUIDELINES sections 2 and 3).
+ *
+ * <p>The panel shows a form header (element icon, name, and a muted type and id line), then one collapsible
+ * {@link Section} per group: General, each core {@link PropertySection}, the runtime's descriptors and the
+ * custom task actions. Section expansion state is remembered per section id in the plug-in preference store.
+ *
+ * <p>Updates are in place when the structure is unchanged: {@link #show} computes a signature of the sections
+ * and their field kinds, labels and options. A matching signature only swaps the field models behind the
+ * existing controls and re-reads their values, skipping the control that has focus. Any other change
+ * rebuilds the content inside {@code setRedraw(false)}, keeping the scroll origin for the same element.
+ *
+ * <p>Single-line text commits on focus-out or Enter, multi-line text on focus-out or Ctrl+Enter, and Esc
+ * restores the model value. A commit only reaches the editor when the text differs from the model.
+ */
+final class PropertiesPanel {
+
+    /** Callbacks into the editor, which owns the document, the command stack and the canvas. */
+    interface Host {
+        /** Executes a property command. A null command is a no-op. */
+        void apply(ICommand command);
+
+        /** Renames an element id. Returns false when the rename was rejected (the editor reports why). */
+        boolean renameElement(String oldId, String newId);
+
+        /** Asks for the name of a new root element; null when cancelled. */
+        String askNewName(ReferenceKind kind);
+
+        /** Lets the user pick a process from the workspace; null when cancelled. */
+        String pickProcess();
+
+        /** Starts the canvas tool that creates a custom task of the given kind. */
+        void addCustomTask(CustomTaskDescriptor task);
+    }
+
+    private static final String GENERAL = "general";
+    private static final String RUNTIME = "runtime";
+    private static final String CUSTOM_TASKS = "customTasks";
+    private static final String LOOP = "loop";
+    private static final String EXPANDED_KEY = "properties.section.expanded.";
+    private static final List<String> GENERAL_LABELS = List.of("Name", "ID", "Documentation");
+    private static final String TOP_LEVEL_TITLE = "Properties";
+    private static final String REMOVE = "Remove";
+    /** Widget data key: the value the control last showed or committed (see {@link #syncText}). */
+    private static final String SHOWN = "bpmn.shown";
+    /** Global definition sections: titled with their item count and collapsed while empty. */
+    private static final Set<String> GLOBAL_SECTIONS = Set.of("messages", "signals", "errors", "escalations");
+
+    private final Host host;
+    private final ResourceManager images;
+    private final FormToolkit toolkit;
+    private final ScrolledForm scrolled;
+    private final Form form;
+    private final Composite body;
+    private Label secondaryLabel;
+
+    private BpmnDocument document;
+    private Model model;
+    /** One entry per bound property field, in build order. Entries are replaced on in-place updates. */
+    private final List<PropertyField> boundFields = new ArrayList<>();
+    /** Re-reads the model into one control. Run after every in-place update. */
+    private final List<Runnable> syncers = new ArrayList<>();
+
+    PropertiesPanel(Composite parent, ResourceManager images, Host host) {
+        this.host = host;
+        this.images = images;
+        this.toolkit = new FormToolkit(parent.getDisplay());
+        this.scrolled = toolkit.createScrolledForm(parent);
+        this.scrolled.setExpandHorizontal(true);
+        this.scrolled.setExpandVertical(true);
+        this.scrolled.addControlListener(new ControlAdapter() {
+            @Override
+            public void controlResized(ControlEvent e) {
+                scrolled.reflow(true);
+            }
+        });
+        this.form = scrolled.getForm();
+        this.body = form.getBody();
+        body.setLayout(new GridLayout(1, false));
+        form.setText(TOP_LEVEL_TITLE);
+    }
+
+    boolean isDisposed() {
+        return scrolled.isDisposed();
+    }
+
+    /** Releases the form toolkit. Widgets go away with the editor's composites; images belong to the caller. */
+    void dispose() {
+        toolkit.dispose();
+    }
+
+    /**
+     * Shows the properties of the element with the given id. A null id selects the first process, or the
+     * definitions element when there is none (the same rule as {@link BpmnPropertySections#forElement}).
+     */
+    void show(BpmnDocument doc, ITargetRuntime runtime, String elementId) {
+        this.document = doc;
+        Model next = Model.of(doc, runtime, elementId);
+        if (next == null) {
+            showEmpty();
+            model = null;
+            return;
+        }
+        if (model != null && next.signature().equals(model.signature())) {
+            updateInPlace(next);
+        } else {
+            rebuild(next, model != null && Objects.equals(model.elementId(), next.elementId()));
+        }
+        model = next;
+    }
+
+    // ================================================================ model
+
+    /** Everything the panel shows for one selection, computed from the live document. */
+    private record Model(String elementId, String targetId, String localName, String title, String secondary,
+                         boolean editable, String readOnlyReason, String runtimeName,
+                         List<PropertySection> sections, List<PropertyDescriptor> descriptors,
+                         List<CustomTaskDescriptor> customTasks, List<PropertyField> fields, List<String> labels,
+                         String signature, Element target) {
+
+        static Model of(BpmnDocument doc, ITargetRuntime runtime, String elementId) {
+            Element target = elementId != null ? doc.findElementById(elementId) : defaultTarget(doc);
+            if (target == null) {
+                return null;
+            }
+            String targetId = target.getAttribute("id");
+            String localName = localNameOf(target);
+            String name = target.getAttribute("name");
+            String typeText = humanTypeName(target);
+            String title = !name.isBlank() ? name : (!targetId.isBlank() ? targetId : typeText);
+            String secondary = targetId.isBlank() ? typeText : typeText + " · " + targetId;
+            boolean editable = !doc.isGraphicalReadOnly();
+
+            List<PropertySection> sections = BpmnPropertySections.forElement(doc, elementId);
+            Set<String> coreAttributes = BpmnPropertySections.editedAttributes(localName);
+            List<PropertyDescriptor> descriptors = runtime.getPropertyDescriptors(localName).stream()
+                    .filter(pd -> pd.appliesTo(localName) && !"name".equals(pd.localAttributeName()))
+                    .filter(pd -> !isPlainAttribute(pd) || !coreAttributes.contains(pd.localAttributeName()))
+                    .toList();
+            List<CustomTaskDescriptor> customTasks = runtime.getCustomTasks();
+            List<PropertyField> fields = new ArrayList<>();
+            List<String> labels = new ArrayList<>(GENERAL_LABELS);
+            for (PropertySection section : sections) {
+                for (PropertyField field : section.fields()) {
+                    fields.add(field);
+                    if (!(field instanceof PropertyField.BooleanField) && !(field instanceof PropertyField.ActionField)) {
+                        labels.add(field.label());
+                    }
+                }
+            }
+            descriptors.forEach(pd -> labels.add(pd.label()));
+
+            String signature = signatureOf(elementId, targetId, localName, runtime.getId(), editable,
+                    sections, descriptors, customTasks);
+            return new Model(elementId, targetId, localName, title, secondary, editable,
+                    doc.getGraphicalReadOnlyReason(), runtime.getName(), sections, descriptors, customTasks,
+                    fields, labels, signature, target);
+        }
+
+        private static Element defaultTarget(BpmnDocument doc) {
+            return doc.getProcesses().isEmpty() ? doc.getDefinitionsElement() : doc.getProcesses().get(0);
+        }
+    }
+
+    /** A descriptor for an attribute without a namespace, i.e. one the core sections may already edit. */
+    private static boolean isPlainAttribute(PropertyDescriptor pd) {
+        return pd.namespaceUri() == null || pd.namespaceUri().isBlank();
+    }
+
+    private static String signatureOf(String elementId, String targetId, String localName, String runtimeId,
+                                      boolean editable, List<PropertySection> sections,
+                                      List<PropertyDescriptor> descriptors, List<CustomTaskDescriptor> customTasks) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(elementId).append('|').append(targetId).append('|').append(localName).append('|')
+                .append(runtimeId).append('|').append(editable).append('|');
+        for (PropertySection section : sections) {
+            sb.append(section.id()).append('|').append(section.title()).append('{');
+            for (PropertyField field : section.fields()) {
+                sb.append(fieldSignature(field)).append(';');
+            }
+            sb.append('}');
+        }
+        sb.append('#');
+        for (PropertyDescriptor pd : descriptors) {
+            sb.append(pd.id()).append('|').append(pd.label()).append('|').append(pd.fieldType()).append('|')
+                    .append(pd.namespaceUri()).append('|').append(pd.localAttributeName()).append('|')
+                    .append(pd.allowedValues()).append(';');
+        }
+        sb.append('#');
+        for (CustomTaskDescriptor ct : customTasks) {
+            sb.append(ct.name()).append(';');
+        }
+        return sb.toString();
+    }
+
+    private static String fieldSignature(PropertyField field) {
+        return switch (field) {
+            case PropertyField.TextField f -> "T:" + f.label() + '|' + f.tooltip() + '|' + f.multiline();
+            case PropertyField.BooleanField f -> "B:" + f.label() + '|' + f.tooltip();
+            case PropertyField.ChoiceField f -> "C:" + f.label() + '|' + f.tooltip() + '|' + f.choices();
+            case PropertyField.ReferenceField f -> "R:" + f.label() + '|' + f.tooltip() + '|' + f.kind() + '|'
+                    + (f.createNewNamed() != null) + '|' + referenceEntries(f);
+            case PropertyField.ActionField f -> "A:" + f.label() + '|' + f.tooltip() + '|' + f.enabled();
+        };
+    }
+
+    // ================================================================ building
+
+    private void showEmpty() {
+        form.setText(TOP_LEVEL_TITLE);
+        form.setImage(null);
+        form.setMessage(null);
+        scrolled.setRedraw(false);
+        try {
+            for (Control c : body.getChildren()) {
+                c.dispose();
+            }
+            secondaryLabel = null;
+            boundFields.clear();
+            syncers.clear();
+            Label hint = toolkit.createLabel(body, "Select an element on the canvas to edit its properties.",
+                    SWT.WRAP);
+            hint.setLayoutData(fillWidth(SWT.TOP));
+            scrolled.reflow(true);
+        } finally {
+            scrolled.setRedraw(true);
+        }
+    }
+
+    private void rebuild(Model m, boolean sameElement) {
+        scrolled.setRedraw(false);
+        try {
+            Point origin = sameElement ? scrolled.getOrigin() : new Point(0, 0);
+            for (Control c : body.getChildren()) {
+                c.dispose();
+            }
+            boundFields.clear();
+            syncers.clear();
+            int labelWidth = measureLabelWidth(m.labels());
+            form.setImage(images.createImage(BpmnImages.elementType(m.localName())));
+            applyHeader(m);
+
+            secondaryLabel = toolkit.createLabel(body, m.secondary(), SWT.WRAP);
+            secondaryLabel.setForeground(JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR));
+            secondaryLabel.setLayoutData(fillWidth(SWT.CENTER));
+
+            buildGeneralSection(m, labelWidth);
+            for (PropertySection section : m.sections()) {
+                Composite client = createSection(section.id(), sectionTitle(section), defaultExpanded(section));
+                for (PropertyField field : section.fields()) {
+                    bindField(client, field, m, labelWidth);
+                }
+            }
+            if (!m.descriptors().isEmpty()) {
+                Composite client = createSection(RUNTIME, m.runtimeName(), true);
+                for (PropertyDescriptor pd : m.descriptors()) {
+                    bindDescriptor(client, pd, m, labelWidth);
+                }
+            }
+            if (m.editable() && !m.customTasks().isEmpty()) {
+                Composite client = createSection(CUSTOM_TASKS, "Custom Tasks", true);
+                for (CustomTaskDescriptor ct : m.customTasks()) {
+                    Hyperlink link = toolkit.createHyperlink(client, "Add " + ct.name(), SWT.WRAP);
+                    link.setToolTipText(ct.description());
+                    link.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, true, false, 2, 1));
+                    link.addHyperlinkListener(new HyperlinkAdapter() {
+                        @Override
+                        public void linkActivated(HyperlinkEvent e) {
+                            host.addCustomTask(ct);
+                        }
+                    });
+                }
+            }
+            scrolled.reflow(true);
+            scrolled.setOrigin(origin);
+        } finally {
+            scrolled.setRedraw(true);
+        }
+    }
+
+    /** Structure unchanged: swap the field models behind the existing controls and re-read their values. */
+    private void updateInPlace(Model m) {
+        for (int i = 0; i < boundFields.size(); i++) {
+            boundFields.set(i, m.fields().get(i));
+        }
+        applyHeader(m);
+        secondaryLabel.setText(m.secondary());
+        for (Runnable sync : syncers) {
+            sync.run();
+        }
+    }
+
+    private void applyHeader(Model m) {
+        form.setText(m.title());
+        if (m.editable()) {
+            form.setMessage(null);
+        } else {
+            String reason = m.readOnlyReason() == null ? "" : m.readOnlyReason();
+            form.setMessage("Read-only: " + reason, IMessageProvider.WARNING);
+        }
+    }
+
+    /** One width for every label in the panel, measured once per build (UX-GUIDELINES section 2). */
+    private int measureLabelWidth(List<String> labels) {
+        GC gc = new GC(body);
+        try {
+            int width = 0;
+            for (String text : labels) {
+                width = Math.max(width, gc.textExtent(text).x);
+            }
+            return width;
+        } finally {
+            gc.dispose();
+        }
+    }
+
+    /** Creates a Forms section with a remembered expansion state and returns its two-column client. */
+    private Composite createSection(String id, String title, boolean defaultExpanded) {
+        boolean expanded = isExpanded(id, defaultExpanded);
+        int style = ExpandableComposite.TWISTIE | Section.TITLE_BAR | (expanded ? ExpandableComposite.EXPANDED : 0);
+        Section section = toolkit.createSection(body, style);
+        section.setText(title);
+        section.setLayoutData(fillWidth(SWT.TOP));
+        section.addExpansionListener(new ExpansionAdapter() {
+            @Override
+            public void expansionStateChanged(ExpansionEvent e) {
+                rememberExpanded(id, e.getState());
+                scrolled.reflow(true);
+            }
+        });
+        Composite client = toolkit.createComposite(section);
+        client.setLayout(new GridLayout(2, false));
+        section.setClient(client);
+        return client;
+    }
+
+    /**
+     * Fills the available width without the content's preferred width, so long text (Documentation, scripts)
+     * cannot widen the panel beyond its sash pane. Multi-line text wraps within that width.
+     */
+    private static GridData fillWidth(int verticalAlign) {
+        GridData gd = new GridData(SWT.FILL, verticalAlign, true, false);
+        gd.widthHint = 0;
+        return gd;
+    }
+
+    private static IPreferenceStore preferences() {
+        return BpmnUiActivator.getDefault() == null ? null : BpmnUiActivator.getDefault().getPreferenceStore();
+    }
+
+    /** Remembered state once the user has toggled the section, otherwise the default for this section. */
+    private static boolean isExpanded(String sectionId, boolean defaultExpanded) {
+        IPreferenceStore store = preferences();
+        String key = EXPANDED_KEY + sectionId;
+        if (store != null && store.contains(key)) {
+            return store.getBoolean(key);
+        }
+        return defaultExpanded;
+    }
+
+    /** Loop starts collapsed (rarely used, UX-GUIDELINES section 2); empty global sections start collapsed. */
+    private static boolean defaultExpanded(PropertySection section) {
+        if (GLOBAL_SECTIONS.contains(section.id())) {
+            return itemCount(section) > 0;
+        }
+        return !LOOP.equals(section.id());
+    }
+
+    /** Global sections show their item count in the title, e.g. "Messages (2)". */
+    private static String sectionTitle(PropertySection section) {
+        return GLOBAL_SECTIONS.contains(section.id())
+                ? section.title() + " (" + itemCount(section) + ")"
+                : section.title();
+    }
+
+    /** One "Remove" action per item in the global definition sections. */
+    private static int itemCount(PropertySection section) {
+        return (int) section.fields().stream()
+                .filter(f -> f instanceof PropertyField.ActionField a && REMOVE.equals(a.label()))
+                .count();
+    }
+
+    private static void rememberExpanded(String sectionId, boolean expanded) {
+        IPreferenceStore store = preferences();
+        if (store != null) {
+            store.setValue(EXPANDED_KEY + sectionId, expanded);
+        }
+    }
+
+    private void buildGeneralSection(Model m, int labelWidth) {
+        Composite client = createSection(GENERAL, "General", true);
+        String targetId = m.targetId();
+        boolean hasId = !targetId.isBlank();
+
+        textField(client, labelWidth, "Name", null, false, false, m.editable(),
+                () -> attribute(targetId, "name"),
+                value -> {
+                    if (hasId) {
+                        host.apply(new SetAttributeCommand(document, targetId, "name", value));
+                    }
+                    return true;
+                });
+        textField(client, labelWidth, "ID", "Element id. Renaming updates references in the file.",
+                false, true, m.editable(), () -> targetId,
+                value -> {
+                    String newId = value.trim();
+                    return hasId && !newId.isBlank() && !newId.equals(targetId)
+                            && host.renameElement(targetId, newId);
+                });
+        textField(client, labelWidth, "Documentation", null, true, false, m.editable(),
+                () -> readChildText(document.findElementById(targetId), "documentation"),
+                value -> {
+                    if (hasId) {
+                        host.apply(new SetDocumentationCommand(document, targetId, value));
+                    }
+                    return true;
+                });
+    }
+
+    private void bindField(Composite parent, PropertyField field, Model m, int labelWidth) {
+        int index = boundFields.size();
+        boundFields.add(field);
+        boolean editable = m.editable();
+        if (field instanceof PropertyField.TextField f) {
+            bindTextField(parent, index, f, labelWidth, editable);
+        } else if (field instanceof PropertyField.BooleanField f) {
+            bindBooleanField(parent, index, f, editable);
+        } else if (field instanceof PropertyField.ChoiceField f) {
+            bindChoiceField(parent, index, f, labelWidth, editable);
+        } else if (field instanceof PropertyField.ReferenceField f) {
+            bindReferenceField(parent, index, f, labelWidth, editable);
+        } else if (field instanceof PropertyField.ActionField f) {
+            bindActionField(parent, index, f, editable);
+        }
+    }
+
+    private void bindTextField(Composite parent, int index, PropertyField.TextField f, int labelWidth,
+                               boolean editable) {
+        textField(parent, labelWidth, f.label(), f.tooltip(), f.multiline(), f.multiline(), editable,
+                () -> nz(fieldAt(index, PropertyField.TextField.class).value().get()),
+                value -> {
+                    host.apply(fieldAt(index, PropertyField.TextField.class).setter().apply(value));
+                    return true;
+                });
+    }
+
+    private void bindBooleanField(Composite parent, int index, PropertyField.BooleanField f, boolean editable) {
+        Button check = toolkit.createButton(parent, f.label(), SWT.CHECK);
+        check.setToolTipText(f.tooltip());
+        check.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        check.setEnabled(editable);
+        check.setSelection(Boolean.TRUE.equals(f.value().get()));
+        check.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                host.apply(fieldAt(index, PropertyField.BooleanField.class).setter().apply(check.getSelection()));
+            }
+        });
+        syncers.add(() -> check.setSelection(
+                Boolean.TRUE.equals(fieldAt(index, PropertyField.BooleanField.class).value().get())));
+    }
+
+    private void bindChoiceField(Composite parent, int index, PropertyField.ChoiceField f, int labelWidth,
+                                 boolean editable) {
+        addLabel(parent, f.label(), f.tooltip(), labelWidth, SWT.CENTER);
+        Combo combo = combo(parent, SWT.DROP_DOWN | SWT.READ_ONLY);
+        combo.setLayoutData(fillWidth(SWT.CENTER));
+        combo.setToolTipText(f.tooltip());
+        combo.setEnabled(editable);
+        List<Choice> choices = f.choices();
+        for (Choice choice : choices) {
+            combo.add(choice.label());
+        }
+        syncCombo(combo, () -> choiceIndex(fieldAt(index, PropertyField.ChoiceField.class)));
+        combo.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                int idx = combo.getSelectionIndex();
+                if (idx >= 0) {
+                    markShown(combo, combo.getText());
+                    PropertyField.ChoiceField current = fieldAt(index, PropertyField.ChoiceField.class);
+                    host.apply(current.setter().apply(current.choices().get(idx).value()));
+                }
+            }
+        });
+    }
+
+    private static int choiceIndex(PropertyField.ChoiceField f) {
+        String current = nz(f.value().get());
+        for (int i = 0; i < f.choices().size(); i++) {
+            if (f.choices().get(i).value().equals(current)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void bindReferenceField(Composite parent, int index, PropertyField.ReferenceField f, int labelWidth,
+                                    boolean editable) {
+        boolean isProcess = f.kind() == ReferenceKind.PROCESS;
+        boolean canCreate = f.createNewNamed() != null;
+        addLabel(parent, f.label(), f.tooltip(), labelWidth, SWT.CENTER);
+        Composite row = toolkit.createComposite(parent);
+        GridLayout rowLayout = new GridLayout(1 + (isProcess ? 1 : 0) + (canCreate ? 1 : 0), false);
+        rowLayout.marginWidth = 0;
+        rowLayout.marginHeight = 0;
+        row.setLayout(rowLayout);
+        row.setLayoutData(fillWidth(SWT.CENTER));
+
+        // Process references may name a process in another file, so the combo accepts typed ids.
+        Combo combo = combo(row, isProcess ? SWT.DROP_DOWN : (SWT.DROP_DOWN | SWT.READ_ONLY));
+        combo.setLayoutData(fillWidth(SWT.CENTER));
+        combo.setToolTipText(f.tooltip());
+        combo.setEnabled(editable);
+        for (RefEntry entry : referenceEntries(f)) {
+            combo.add(entry.label());
+        }
+        syncCombo(combo, () -> referenceIndex(fieldAt(index, PropertyField.ReferenceField.class)));
+        combo.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                int idx = combo.getSelectionIndex();
+                if (idx >= 0) {
+                    markShown(combo, combo.getText());
+                    applyReference(index, referenceEntries(fieldAt(index, PropertyField.ReferenceField.class))
+                            .get(idx).value());
+                }
+            }
+        });
+        if (isProcess) {
+            Listener commitTyped = ev -> {
+                if (combo.isDisposed()) {
+                    return;
+                }
+                String typed = combo.getText().trim();
+                List<RefEntry> entries = referenceEntries(fieldAt(index, PropertyField.ReferenceField.class));
+                String value = entries.stream().filter(en -> en.label().equals(typed)).findFirst()
+                        .map(RefEntry::value).orElse(typed);
+                markShown(combo, combo.getText());
+                applyReference(index, value);
+            };
+            combo.addListener(SWT.FocusOut, commitTyped);
+            combo.addListener(SWT.DefaultSelection, commitTyped);
+        }
+        if (canCreate) {
+            Button newBtn = toolkit.createButton(row, "New…", SWT.PUSH);
+            newBtn.setToolTipText("Create a new " + f.kind().elementName() + " and reference it.");
+            newBtn.setEnabled(editable);
+            newBtn.addSelectionListener(new SelectionAdapter() {
+                @Override
+                public void widgetSelected(SelectionEvent e) {
+                    String name = host.askNewName(f.kind());
+                    if (name != null) {
+                        host.apply(fieldAt(index, PropertyField.ReferenceField.class).createNewNamed().apply(name));
+                    }
+                }
+            });
+        }
+        if (isProcess) {
+            Button browseBtn = toolkit.createButton(row, "Browse…", SWT.PUSH);
+            browseBtn.setToolTipText("Pick a process from the BPMN files in the workspace.");
+            browseBtn.setEnabled(editable);
+            browseBtn.addSelectionListener(new SelectionAdapter() {
+                @Override
+                public void widgetSelected(SelectionEvent e) {
+                    String picked = host.pickProcess();
+                    if (picked != null) {
+                        applyReference(index, picked);
+                    }
+                }
+            });
+        }
+    }
+
+    private void applyReference(int index, String value) {
+        PropertyField.ReferenceField current = fieldAt(index, PropertyField.ReferenceField.class);
+        host.apply(current.setter().apply(value.isEmpty() ? null : value));
+    }
+
+    private static int referenceIndex(PropertyField.ReferenceField f) {
+        String current = nz(f.currentId().get());
+        List<RefEntry> entries = referenceEntries(f);
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).value().equals(current)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private void bindActionField(Composite parent, int index, PropertyField.ActionField f, boolean editable) {
+        Button btn = toolkit.createButton(parent, f.label(), SWT.PUSH);
+        btn.setToolTipText(f.tooltip());
+        btn.setLayoutData(new GridData(SWT.BEGINNING, SWT.CENTER, false, false, 2, 1));
+        btn.setEnabled(f.enabled() && editable);
+        btn.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                host.apply(fieldAt(index, PropertyField.ActionField.class).action().get());
+            }
+        });
+    }
+
+    private void bindDescriptor(Composite parent, PropertyDescriptor pd, Model m, int labelWidth) {
+        String targetId = m.targetId();
+        boolean editable = m.editable();
+        Supplier<String> current = () -> {
+            Element el = document.findElementById(targetId);
+            if (el == null) {
+                return "";
+            }
+            String v = (pd.namespaceUri() != null && !pd.namespaceUri().isBlank())
+                    ? el.getAttributeNS(pd.namespaceUri(), pd.localAttributeName())
+                    : el.getAttribute(pd.localAttributeName());
+            return nz(v);
+        };
+        Predicate<String> write = value -> {
+            if (!targetId.isBlank()) {
+                host.apply(new SetAttributeCommand(document, targetId, pd.namespaceUri(),
+                        pd.qualifiedAttributeName(), pd.localAttributeName(), value.isBlank() ? null : value));
+            }
+            return true;
+        };
+
+        if (pd.fieldType() == PropertyDescriptor.FieldType.BOOLEAN) {
+            addLabel(parent, pd.label(), pd.description(), labelWidth, SWT.CENTER);
+            Button check = toolkit.createButton(parent, "", SWT.CHECK);
+            check.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, true, false));
+            check.setEnabled(editable);
+            check.setSelection("true".equalsIgnoreCase(current.get()));
+            check.addSelectionListener(new SelectionAdapter() {
+                @Override
+                public void widgetSelected(SelectionEvent e) {
+                    write.test(String.valueOf(check.getSelection()));
+                }
+            });
+            syncers.add(() -> check.setSelection("true".equalsIgnoreCase(current.get())));
+        } else if (pd.fieldType() == PropertyDescriptor.FieldType.ENUM && !pd.allowedValues().isEmpty()) {
+            addLabel(parent, pd.label(), pd.description(), labelWidth, SWT.CENTER);
+            Combo combo = combo(parent, SWT.DROP_DOWN | SWT.READ_ONLY);
+            combo.setLayoutData(fillWidth(SWT.CENTER));
+            combo.setToolTipText(pd.description());
+            combo.setEnabled(editable);
+            combo.add("");
+            pd.allowedValues().forEach(combo::add);
+            syncCombo(combo, () -> pd.allowedValues().indexOf(current.get()) + 1);
+            combo.addSelectionListener(new SelectionAdapter() {
+                @Override
+                public void widgetSelected(SelectionEvent e) {
+                    int idx = combo.getSelectionIndex();
+                    markShown(combo, combo.getText());
+                    write.test(idx <= 0 ? "" : pd.allowedValues().get(idx - 1));
+                }
+            });
+        } else {
+            boolean monospace = pd.fieldType() == PropertyDescriptor.FieldType.EXPRESSION
+                    || pd.fieldType() == PropertyDescriptor.FieldType.JAVA_TYPE;
+            textField(parent, labelWidth, pd.label(), pd.description(), false, monospace, editable, current,
+                    write);
+        }
+    }
+
+    // ================================================================ shared control helpers
+
+    /**
+     * A label and a single- or multi-line text bound to {@code current}. Commits on focus-out or Enter
+     * (single line) or focus-out or Ctrl+Enter (multi line) when the text differs from {@code current}.
+     * Esc restores {@code current}. The text is re-read on every sync unless it has focus.
+     */
+    private Text textField(Composite parent, int labelWidth, String label, String tooltip, boolean multiline,
+                           boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit) {
+        addLabel(parent, label, tooltip, labelWidth, multiline ? SWT.TOP : SWT.CENTER);
+        int style = multiline ? (SWT.MULTI | SWT.WRAP | SWT.V_SCROLL) : SWT.SINGLE;
+        Text text = toolkit.createText(parent, "", style);
+        GridData gd = fillWidth(multiline ? SWT.TOP : SWT.CENTER);
+        if (multiline) {
+            gd.heightHint = 60;
+        }
+        text.setLayoutData(gd);
+        text.setToolTipText(tooltip);
+        text.setEnabled(editable);
+        if (monospace) {
+            text.setFont(JFaceResources.getFont(JFaceResources.TEXT_FONT));
+        }
+        text.setText(nz(current.get()));
+        markShown(text, nz(current.get()));
+
+        Runnable restore = () -> {
+            text.setText(nz(current.get()));
+            markShown(text, text.getText());
+        };
+        Runnable tryCommit = () -> {
+            if (text.isDisposed() || text.getText().equals(nz(current.get()))) {
+                return;
+            }
+            markShown(text, text.getText());
+            if (!commit.test(text.getText())) {
+                restore.run();
+            }
+        };
+        text.addListener(SWT.FocusOut, ev -> tryCommit.run());
+        text.addListener(SWT.KeyDown, ev -> {
+            if (ev.keyCode == SWT.ESC) {
+                ev.doit = false;
+                restore.run();
+            } else if (multiline && (ev.stateMask & SWT.MOD1) != 0
+                    && (ev.keyCode == SWT.CR || ev.keyCode == SWT.KEYPAD_CR)) {
+                ev.doit = false;
+                tryCommit.run();
+            }
+        });
+        if (!multiline) {
+            text.addListener(SWT.DefaultSelection, ev -> tryCommit.run());
+        }
+        syncers.add(() -> syncText(text, nz(current.get())));
+        return text;
+    }
+
+    /**
+     * Shows the model value. A focused control is left alone only while the user has typed past the value it
+     * last showed or committed (uncommitted typing). Otherwise it follows the model, with the caret at the end.
+     */
+    private static void syncText(Text text, String model) {
+        if (text.isDisposed() || (text.isFocusControl() && !text.getText().equals(shownText(text)))) {
+            return;
+        }
+        if (!text.getText().equals(model)) {
+            text.setText(model);
+            text.setSelection(model.length());
+        }
+        markShown(text, model);
+    }
+
+    private static void markShown(Control control, String value) {
+        control.setData(SHOWN, value);
+    }
+
+    private static String shownText(Control control) {
+        return control.getData(SHOWN) instanceof String value ? value : null;
+    }
+
+    private void syncCombo(Combo combo, IntSupplier index) {
+        showCombo(combo, index.getAsInt());
+        syncers.add(() -> {
+            if (combo.isDisposed() || (combo.isFocusControl() && !combo.getText().equals(shownText(combo)))) {
+                return;
+            }
+            showCombo(combo, index.getAsInt());
+        });
+    }
+
+    private static void showCombo(Combo combo, int index) {
+        if (index < 0) {
+            combo.deselectAll();
+        } else {
+            combo.select(index);
+        }
+        markShown(combo, index < 0 ? "" : combo.getItem(index));
+    }
+
+    private Combo combo(Composite parent, int style) {
+        Combo combo = new Combo(parent, style);
+        toolkit.adapt(combo, false, false);
+        return combo;
+    }
+
+    private void addLabel(Composite parent, String text, String tooltip, int labelWidth, int verticalAlign) {
+        Label label = toolkit.createLabel(parent, text);
+        label.setToolTipText(tooltip);
+        label.setLayoutData(new GridData(SWT.LEFT, verticalAlign, false, false));
+        ((GridData) label.getLayoutData()).widthHint = labelWidth;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends PropertyField> T fieldAt(int index, Class<T> type) {
+        return (T) boundFields.get(index);
+    }
+
+    // ================================================================ reference entries
+
+    /** One option of a reference combo. The first entry is always "(none)". */
+    private record RefEntry(String value, String label) {
+    }
+
+    /** "(none)", the listed options, and the current id when no option lists it (marked as undefined). */
+    private static List<RefEntry> referenceEntries(PropertyField.ReferenceField f) {
+        String current = nz(f.currentId().get());
+        List<RefEntry> entries = new ArrayList<>();
+        entries.add(new RefEntry("", "(none)"));
+        boolean listed = current.isEmpty();
+        for (Choice option : f.options().get()) {
+            entries.add(new RefEntry(option.value(), referenceLabel(option)));
+            listed |= option.value().equals(current);
+        }
+        if (!listed) {
+            entries.add(new RefEntry(current, current + " (not defined in this file)"));
+        }
+        return entries;
+    }
+
+    static String referenceLabel(Choice option) {
+        return option.label().equals(option.value()) ? option.value() : option.label() + " (" + option.value() + ")";
+    }
+
+    // ================================================================ DOM and naming helpers
+
+    private String attribute(String elementId, String name) {
+        Element el = elementId.isBlank() ? null : document.findElementById(elementId);
+        return el == null ? "" : nz(el.getAttribute(name));
+    }
+
+    private static String nz(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static Element findDirectBpmnChild(Element parent, String localName) {
+        if (parent == null) {
+            return null;
+        }
+        Node c = parent.getFirstChild();
+        while (c != null) {
+            if (c instanceof Element el && BpmnNamespaces.BPMN2.equals(el.getNamespaceURI())
+                    && localName.equals(el.getLocalName())) {
+                return el;
+            }
+            c = c.getNextSibling();
+        }
+        return null;
+    }
+
+    private static String readChildText(Element parent, String localName) {
+        Element el = findDirectBpmnChild(parent, localName);
+        return el != null && el.getTextContent() != null ? el.getTextContent() : "";
+    }
+
+    private static String localNameOf(Element el) {
+        return el.getLocalName() != null ? el.getLocalName() : el.getNodeName();
+    }
+
+    /** Human-readable element type, e.g. "User Task" or "Timer Start Event" (event kind from its definition). */
+    static String humanTypeName(Element target) {
+        String local = localNameOf(target);
+        String base = humanize(local);
+        if (!local.endsWith("Event")) {
+            return base;
+        }
+        for (Node c = target.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof Element el && localNameOf(el).endsWith("EventDefinition")) {
+                String kind = localNameOf(el);
+                return humanize(kind.substring(0, kind.length() - "EventDefinition".length())) + " " + base;
+            }
+        }
+        return base;
+    }
+
+    /** "userTask" to "User Task". */
+    static String humanize(String camel) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < camel.length(); i++) {
+            char c = camel.charAt(i);
+            if (i == 0) {
+                out.append(Character.toUpperCase(c));
+            } else if (Character.isUpperCase(c)) {
+                out.append(' ').append(c);
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+}

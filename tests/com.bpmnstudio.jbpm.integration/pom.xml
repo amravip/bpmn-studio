@@ -6,7 +6,7 @@
 
     <groupId>com.bpmnstudio</groupId>
     <artifactId>com.bpmnstudio.jbpm.integration</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>BPMN Studio Isolated jBPM 7.74.1.Final Engine Integration Tests</name>
@@ -20,7 +20,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jbpm.version>7.74.1.Final</jbpm.version>
         <!-- Version of com.bpmnstudio.core under test; the release workflow overrides it with -Dbpmnstudio.version=X.Y.Z -->
-        <bpmnstudio.version>1.0.0-SNAPSHOT</bpmnstudio.version>
+        <bpmnstudio.version>1.1.0-SNAPSHOT</bpmnstudio.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 

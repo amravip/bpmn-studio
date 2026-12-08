@@ -2,7 +2,7 @@
 <feature
       id="com.bpmnstudio.feature.core"
       label="BPMN Studio — Core Modeler"
-      version="1.0.0.qualifier"
+      version="1.1.0.qualifier"
       provider-name="BPMN Studio Contributors">
    <description>
       Engine-independent OMG BPMN 2.0.2 graphical editor, zero-loss XML preservation, offline bpmn-js renderer, validation, and preferences for Eclipse 2025+.

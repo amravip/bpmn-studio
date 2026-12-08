@@ -17,7 +17,7 @@ npm --prefix plugins/com.bpmnstudio.renderer/frontend run build
 .\mvnw.cmd clean install        # use install, not just verify, if you will run step 3
 
 # 3. Isolated plain-Maven jBPM 7.74.1.Final engine tests (NOT in the reactor;
-#    depends on com.bpmnstudio.core 1.0.0-SNAPSHOT from the local repo, so run step 2 first)
+#    depends on com.bpmnstudio.core 1.1.0-SNAPSHOT from the local repo, so run step 2 first)
 .\mvnw.cmd -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
 
 # 4. Headless CI validator (tools/bpmn-studio-cli, plain Maven, NOT in the reactor; run step 2 first).

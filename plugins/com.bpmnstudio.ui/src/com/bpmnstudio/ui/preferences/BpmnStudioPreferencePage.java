@@ -45,5 +45,9 @@ public final class BpmnStudioPreferencePage extends FieldEditorPreferencePage im
                 BpmnUiActivator.PREF_DARK_CANVAS,
                 "Use dark BPMN diagram canvas theme",
                 getFieldEditorParent()));
+        addField(new BooleanFieldEditor(
+                BpmnUiActivator.PREF_SHOW_GRID,
+                "Show background grid on the diagram canvas",
+                getFieldEditorParent()));
     }
 }

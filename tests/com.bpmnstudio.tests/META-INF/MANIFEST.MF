@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: BPMN Studio Tests
 Bundle-SymbolicName: com.bpmnstudio.tests
-Bundle-Version: 1.0.0.qualifier
+Bundle-Version: 1.1.0.qualifier
 Bundle-Vendor: BPMN Studio Contributors
 Bundle-License: Apache-2.0;link="https://www.apache.org/licenses/LICENSE
  -2.0"

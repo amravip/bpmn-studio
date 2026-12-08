@@ -2,7 +2,7 @@
 <feature
       id="com.bpmnstudio.feature.sdk"
       label="BPMN Studio — Runtime Extension SDK &amp; Sample Runtime"
-      version="1.0.0.qualifier"
+      version="1.1.0.qualifier"
       provider-name="BPMN Studio Contributors">
    <description>
       Public extension contracts, source bundles, and the Acme Sample third-party target runtime extension demonstrating extensibility without core edits.

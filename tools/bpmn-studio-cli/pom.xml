@@ -19,9 +19,9 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <revision>1.0.0-SNAPSHOT</revision>
+        <revision>1.1.0-SNAPSHOT</revision>
         <!-- Version of the BPMN Studio bundles under test; the release workflow overrides it with -Dbpmnstudio.version=X.Y.Z -->
-        <bpmnstudio.version>1.0.0-SNAPSHOT</bpmnstudio.version>
+        <bpmnstudio.version>1.1.0-SNAPSHOT</bpmnstudio.version>
         <junit.version>5.11.4</junit.version>
         <jackson.version>2.18.2</jackson.version>
         <equinox.common.version>3.19.200</equinox.common.version>

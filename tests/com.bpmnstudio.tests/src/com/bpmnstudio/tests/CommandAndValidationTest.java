@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 
 import com.bpmnstudio.core.command.CommandStack;
+import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.RenameIdCommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
 import com.bpmnstudio.core.command.SetDocumentationCommand;
@@ -26,6 +27,39 @@ import com.bpmnstudio.core.validation.ValidationSeverity;
  * FR-03/FR-06 (core BPMN 2.0 semantic validator), templates, and explicit layout repair.
  */
 public class CommandAndValidationTest {
+
+    @Test
+    void undoTopIdentifiesTheHistoryPositionSoASavePointCanBeCompared() {
+        CommandStack stack = new CommandStack();
+        assertNull(stack.getUndoTop());
+        ICommand first = new NoopCommand();
+        ICommand second = new NoopCommand();
+        stack.execute(first);
+        assertSame(first, stack.getUndoTop());
+        stack.execute(second);
+        stack.undo();
+        assertSame(first, stack.getUndoTop());
+        stack.redo();
+        assertSame(second, stack.getUndoTop());
+        stack.undo();
+        stack.undo();
+        assertNull(stack.getUndoTop());
+    }
+
+    private static final class NoopCommand implements ICommand {
+        @Override
+        public String getLabel() {
+            return "noop";
+        }
+
+        @Override
+        public void execute() {
+        }
+
+        @Override
+        public void undo() {
+        }
+    }
 
     @Test
     void starterTemplatesAreValidAndErrorFree() throws Exception {

@@ -17,14 +17,103 @@ html, body {
   background-color: #1e1e1e;
 }
 
+/* Background grid dots (diagram-js-grid). The light theme keeps the module's default #ccc; dark uses a subtle grey. */
+.theme-dark pattern[id^="djs-grid-pattern"] circle {
+  fill: #3c3c3c;
+}
+
 .theme-dark .djs-palette {
   background: #2b2b2b;
   border-color: #444444;
   color: #e0e0e0;
 }
 
+/*
+ * Dark canvas. diagram-js declares its colour custom properties on .djs-parent (the canvas container), so
+ * they must be overridden on that element itself: a value set on the body would be shadowed there. This
+ * restyles the palette, context pad, popup, search, outlines and handles without !important or filters.
+ * Element colours come from the bpmn-js renderer config (see index.js).
+ */
+.theme-dark,
+.theme-dark .djs-parent {
+  --canvas-fill-color: #1e1e1e;
+
+  --bendpoint-fill-color: #66b2ff;
+  --bendpoint-stroke-color: #1e1e1e;
+  --resizer-fill-color: #66b2ff;
+  --resizer-stroke-color: #1e1e1e;
+
+  --context-pad-entry-background-color: #2b2b2b;
+  --context-pad-entry-hover-background-color: #3a3a3a;
+
+  --element-dragger-color: #66b2ff;
+  --element-hover-outline-fill-color: #66b2ff;
+  --element-selected-outline-stroke-color: #66b2ff;
+  --element-selected-outline-secondary-stroke-color: #99ccff;
+
+  --lasso-fill-color: rgba(102, 178, 255, 0.15);
+  --lasso-stroke-color: #66b2ff;
+
+  --palette-entry-color: #d4d4d4;
+  --palette-entry-hover-color: #66b2ff;
+  --palette-entry-selected-color: #66b2ff;
+  --palette-separator-color: #444444;
+  --palette-toggle-hover-background-color: #3a3a3a;
+  --palette-background-color: #2b2b2b;
+  --palette-border-color: #444444;
+
+  --popup-background-color: #2b2b2b;
+  --popup-border-color: #444444;
+  --popup-shadow-color: rgba(0, 0, 0, 0.6);
+  --popup-header-entry-selected-color: #66b2ff;
+  --popup-header-group-divider-color: #444444;
+  --popup-description-color: #a0a0a0;
+  --popup-no-results-color: #a0a0a0;
+  --popup-entry-title-color: #d4d4d4;
+  --popup-entry-hover-color: #3a3a3a;
+  --popup-search-border-color: #555555;
+  --popup-search-focus-border-color: #66b2ff;
+  --popup-search-focus-background-color: #333333;
+
+  --search-container-background-color: #2b2b2b;
+  --search-shadow-color: rgba(0, 0, 0, 0.6);
+  --search-input-border-color: #555555;
+  --search-input-focus-border-color: #66b2ff;
+  --search-input-focus-background-color: #333333;
+  --search-result-hover-background-color: #3a3a3a;
+  --search-result-secondary-color: #a0a0a0;
+  --search-preselected-background-color: rgba(102, 178, 255, 0.25);
+
+  --shape-connect-allowed-fill-color: #2b2b2b;
+  --shape-drop-allowed-fill-color: #2b2b2b;
+  --shape-drop-not-allowed-fill-color: #4a2020;
+  --shape-attach-allowed-stroke-color: #66b2ff;
+  --shape-resize-preview-stroke-color: #66b2ff;
+  --snap-line-stroke-color: rgba(102, 178, 255, 0.5);
+  --space-tool-crosshair-stroke-color: #d4d4d4;
+}
+
 .theme-dark .djs-palette .entry:hover {
   color: #66b2ff;
+}
+
+/* Glyphs (bpmn-font) take their colour from the entry, so the context pad and popup need a light colour too. */
+.theme-dark .djs-context-pad .entry,
+.theme-dark .djs-popup .entry {
+  color: #d4d4d4;
+}
+
+/*
+ * The direct-editing box (diagram-js-direct-editing) sets its background and border as inline styles, which
+ * only !important can override. The rule is limited to that one box, so diagram colours are not affected.
+ */
+.theme-dark .djs-direct-editing-parent {
+  background-color: #2b2b2b !important;
+  border: 1px solid #66b2ff !important;
+}
+
+.theme-dark .djs-direct-editing-content {
+  color: #e6e6e6;
 }
 
 .readonly-banner {

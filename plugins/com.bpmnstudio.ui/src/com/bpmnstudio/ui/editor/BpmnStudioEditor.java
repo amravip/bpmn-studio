@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -24,51 +26,72 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.QualifiedName;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
+import org.eclipse.jface.action.IStatusLineManager;
+import org.eclipse.jface.dialogs.InputDialog;
 import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.dialogs.ProgressMonitorDialog;
+import org.eclipse.jface.preference.IPersistentPreferenceStore;
+import org.eclipse.jface.preference.IPreferenceStore;
+import org.eclipse.jface.preference.JFacePreferences;
+import org.eclipse.jface.resource.ImageDescriptor;
+import org.eclipse.jface.resource.JFaceResources;
+import org.eclipse.jface.resource.LocalResourceManager;
+import org.eclipse.jface.util.IPropertyChangeListener;
+import org.eclipse.jface.resource.ResourceManager;
+import org.eclipse.jface.viewers.LabelProvider;
+import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
-import org.eclipse.swt.custom.ScrolledComposite;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Menu;
+import org.eclipse.swt.widgets.MenuItem;
+import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorSite;
 import org.eclipse.ui.IFileEditorInput;
+import org.eclipse.ui.IPageLayout;
 import org.eclipse.ui.PartInitException;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.dialogs.ElementListSelectionDialog;
 import org.eclipse.ui.dialogs.SaveAsDialog;
 import org.eclipse.ui.ide.IGotoMarker;
 import org.eclipse.ui.part.FileEditorInput;
 import org.eclipse.ui.part.MultiPageEditorPart;
 import org.eclipse.ui.views.contentoutline.IContentOutlinePage;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
 import com.bpmnstudio.core.command.ApplyGraphicalSyncCommand;
 import com.bpmnstudio.core.command.CommandStack;
+import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.RenameIdCommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
-import com.bpmnstudio.core.command.SetDocumentationCommand;
-import com.bpmnstudio.core.command.SetFlowConditionCommand;
 import com.bpmnstudio.core.layout.DiagramLayoutGenerator;
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.ProcessCatalog;
+import com.bpmnstudio.core.properties.ReferenceKind;
 import com.bpmnstudio.core.validation.ValidationIssue;
-import com.bpmnstudio.core.xml.BpmnNamespaces;
+import com.bpmnstudio.core.validation.ValidationSeverity;
 import com.bpmnstudio.renderer.IBpmnRenderer;
 import com.bpmnstudio.renderer.SwtBpmnJsRenderer;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
+import com.bpmnstudio.runtime.api.GenericBpmnRuntime;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
-import com.bpmnstudio.runtime.api.PropertyDescriptor;
 import com.bpmnstudio.runtime.api.RuntimeRegistry;
+import com.bpmnstudio.ui.BpmnImages;
 import com.bpmnstudio.ui.BpmnUiActivator;
 import com.bpmnstudio.ui.markers.BpmnMarkerManager;
 
@@ -76,9 +99,13 @@ import com.bpmnstudio.ui.markers.BpmnMarkerManager;
  * Primary multi-page Eclipse editor for {@code .bpmn} and {@code .bpmn2} files (FR-01..FR-07).
  *
  * <ul>
- *   <li>Page 0: Graphical BPMN 2.0 Canvas + Runtime Switcher Toolbar + Contextual Properties Panel.</li>
+ *   <li>Page 0: Graphical BPMN 2.0 Canvas with an icon toolbar, a validation summary, the runtime selector and
+ *       the Eclipse Forms properties panel.</li>
  *   <li>Page 1: Editable XML Source view with safe synchronization (never overwrites valid DOM on invalid XML).</li>
  * </ul>
+ *
+ * <p>Transient messages go to the Eclipse status line. Failures use its error slot and are cleared by the next
+ * successful action.
  */
 public final class BpmnStudioEditor extends MultiPageEditorPart implements IGotoMarker, IResourceChangeListener {
 
@@ -90,19 +117,60 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     private ITargetRuntime activeRuntime;
     private IBpmnRenderer renderer;
     private BpmnOutlinePage outlinePage;
+    /** Images owned by the editor; disposed with it. */
+    private final LocalResourceManager images = new LocalResourceManager(JFaceResources.getResources());
 
     private Combo runtimeCombo;
-    private Label statusLabel;
-    private ScrolledComposite propertiesScroll;
-    private Composite propertiesContent;
+    private ToolItem undoItem;
+    private ToolItem redoItem;
+    private ToolItem gridItem;
+    private IPropertyChangeListener gridPreferenceListener;
+    private ValidationSummary validationSummary;
+    private PropertiesPanel propertiesPanel;
     private Text sourceText;
     private Label sourceErrorLabel;
 
+    private String runtimeWarning;
     private String selectedElementId;
+    private boolean propertiesRefreshPending;
     private CustomTaskDescriptor pendingCustomTask;
     private boolean dirty;
+    /** Top of the command stack when the document was last saved or loaded (null for an empty history). */
+    private ICommand savePointCommand;
+    /** True after a change that bypasses the command stack (XML source edit, layout generation). */
+    private boolean changedOutsideCommandStack;
     private boolean savingInternally;
     private boolean syncingSourceText;
+
+    private final PropertiesPanel.Host propertyHost = new PropertiesPanel.Host() {
+        @Override
+        public void apply(ICommand command) {
+            applyPropertyCommand(command);
+        }
+
+        @Override
+        public boolean renameElement(String oldId, String newId) {
+            return renameElementId(oldId, newId);
+        }
+
+        @Override
+        public String askNewName(ReferenceKind kind) {
+            return promptForNewName(kind);
+        }
+
+        @Override
+        public String pickProcess() {
+            return browseProcesses();
+        }
+
+        @Override
+        public void addCustomTask(CustomTaskDescriptor task) {
+            pendingCustomTask = task;
+            if (renderer != null) {
+                renderer.addCustomTask(task.baseBpmnType(), task.name());
+            }
+        }
+    };
 
     @Override
     public void init(IEditorSite site, IEditorInput input) throws PartInitException {
@@ -113,11 +181,13 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         discoverProjectResourcesAsync();
         ResourcesPlugin.getWorkspace().addResourceChangeListener(this, IResourceChangeEvent.POST_CHANGE);
         commandStack.addListener(stack -> {
-            setDirty(true);
+            updateDirty();
             refreshSourceTextFromDocument();
             if (outlinePage != null) {
                 outlinePage.refresh(document);
             }
+            updateUndoRedoItems();
+            refreshPropertiesPanel(selectedElementId);
         });
     }
 
@@ -136,7 +206,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             protected IStatus run(IProgressMonitor monitor) {
                 try {
                     scanDeclarativeFiles(project, targetRuntime, monitor);
-                    Display.getDefault().asyncExec(() -> rebuildPropertiesPanel(selectedElementId));
+                    Display.getDefault().asyncExec(() -> refreshPropertiesPanel(selectedElementId));
                 } catch (CoreException ignored) {
                     // non-fatal workspace scan failure
                 }
@@ -200,7 +270,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         String workspaceDefault = BpmnUiActivator.getDefault() != null
                 ? BpmnUiActivator.getDefault().getPreferenceStore().getString(BpmnUiActivator.PREF_DEFAULT_RUNTIME_ID)
                 : null;
-        if (com.bpmnstudio.runtime.api.GenericBpmnRuntime.ID.equals(workspaceDefault)) {
+        if (GenericBpmnRuntime.ID.equals(workspaceDefault)) {
             // Allow auto-detection when workspace preference is default Generic
             workspaceDefault = null;
         }
@@ -208,9 +278,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 document,
                 new RuntimeRegistry.ResolutionContext(fileOverride, projectSetting, workspaceDefault));
         this.activeRuntime = result.runtime();
-        if (result.warningMessage() != null && statusLabel != null && !statusLabel.isDisposed()) {
-            statusLabel.setText(result.warningMessage());
-        }
+        // Shown once the status line exists (see createPages).
+        this.runtimeWarning = result.warningMessage();
     }
 
     @Override
@@ -218,124 +287,16 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         createDiagramPage();
         createXmlSourcePage();
         runValidation();
+        if (runtimeWarning != null) {
+            reportStatus(runtimeWarning);
+        }
     }
 
     private void createDiagramPage() {
         Composite root = new Composite(getContainer(), SWT.NONE);
         root.setLayout(new GridLayout(1, false));
 
-        // Toolbar row
-        Composite toolbar = new Composite(root, SWT.NONE);
-        toolbar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        toolbar.setLayout(new GridLayout(11, false));
-
-        Label rtLabel = new Label(toolbar, SWT.NONE);
-        rtLabel.setText("Runtime:");
-
-        runtimeCombo = new Combo(toolbar, SWT.DROP_DOWN | SWT.READ_ONLY);
-        List<ITargetRuntime> allRuntimes = RuntimeRegistry.getInstance().getAllRuntimes();
-        int selectedIdx = 0;
-        for (int i = 0; i < allRuntimes.size(); i++) {
-            ITargetRuntime rt = allRuntimes.get(i);
-            runtimeCombo.add(rt.getName());
-            if (activeRuntime != null && rt.getId().equals(activeRuntime.getId())) {
-                selectedIdx = i;
-            }
-        }
-        runtimeCombo.select(selectedIdx);
-        runtimeCombo.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                int idx = runtimeCombo.getSelectionIndex();
-                if (idx >= 0 && idx < allRuntimes.size()) {
-                    switchTargetRuntime(allRuntimes.get(idx));
-                }
-            }
-        });
-
-        Button validateBtn = new Button(toolbar, SWT.PUSH);
-        validateBtn.setText("Validate");
-        validateBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                runValidation();
-            }
-        });
-
-        Button undoBtn = new Button(toolbar, SWT.PUSH);
-        undoBtn.setText("Undo");
-        undoBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                if (commandStack.canUndo()) {
-                    commandStack.undo();
-                    reloadRendererFromDocument();
-                }
-            }
-        });
-
-        Button redoBtn = new Button(toolbar, SWT.PUSH);
-        redoBtn.setText("Redo");
-        redoBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                if (commandStack.canRedo()) {
-                    commandStack.redo();
-                    reloadRendererFromDocument();
-                }
-            }
-        });
-
-        Button zoomFitBtn = new Button(toolbar, SWT.PUSH);
-        zoomFitBtn.setText("Fit");
-        zoomFitBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                if (renderer != null) {
-                    renderer.zoom("fit");
-                }
-            }
-        });
-
-        Button repairLayoutBtn = new Button(toolbar, SWT.PUSH);
-        repairLayoutBtn.setText("Generate/Repair DI");
-        repairLayoutBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                int generated = DiagramLayoutGenerator.generateMissingDi(document);
-                if (generated > 0) {
-                    setDirty(true);
-                    reloadRendererFromDocument();
-                    refreshSourceTextFromDocument();
-                    runValidation();
-                    statusLabel.setText("Generated " + generated + " missing BPMNDI elements.");
-                } else {
-                    statusLabel.setText("All process elements already have BPMNDI geometry.");
-                }
-            }
-        });
-
-        Button exportSvgBtn = new Button(toolbar, SWT.PUSH);
-        exportSvgBtn.setText("Export SVG");
-        exportSvgBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                exportSvgAction();
-            }
-        });
-
-        Button exportPngBtn = new Button(toolbar, SWT.PUSH);
-        exportPngBtn.setText("Export PNG");
-        exportPngBtn.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(SelectionEvent e) {
-                exportPngAction();
-            }
-        });
-
-        statusLabel = new Label(toolbar, SWT.NONE);
-        statusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        statusLabel.setText("Profile: " + (activeRuntime != null ? activeRuntime.getName() : "Generic BPMN 2.0"));
+        createToolbarRow(root);
 
         // Split canvas + contextual properties panel
         SashForm sash = new SashForm(root, SWT.HORIZONTAL);
@@ -359,10 +320,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
             @Override
             public void onSelectionChanged(List<IBpmnRenderer.SelectedElement> selection) {
-                Display.getDefault().asyncExec(() -> {
-                    selectedElementId = selection.isEmpty() ? null : selection.get(0).id();
-                    rebuildPropertiesPanel(selectedElementId);
-                });
+                Display.getDefault().asyncExec(() -> refreshPropertiesPanel(
+                        selection.isEmpty() ? null : selection.get(0).id()));
             }
 
             @Override
@@ -372,7 +331,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                         commandStack.execute(new ApplyGraphicalSyncCommand(document, rendererXml));
                         runValidation();
                     } catch (Exception ex) {
-                        statusLabel.setText("Preservation guard: " + ex.getMessage());
+                        reportError("Preservation guard: " + ex.getMessage());
                         MessageDialog.openWarning(getSite().getShell(), "XML Preservation Guard", ex.getMessage());
                         reloadRendererFromDocument();
                     }
@@ -381,11 +340,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
             @Override
             public void onRendererError(String message) {
-                Display.getDefault().asyncExec(() -> {
-                    if (statusLabel != null && !statusLabel.isDisposed()) {
-                        statusLabel.setText("Renderer: " + message);
-                    }
-                });
+                Display.getDefault().asyncExec(() -> reportError("Renderer: " + message));
             }
 
             @Override
@@ -408,26 +363,240 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                             commandStack.execute(new SetAttributeCommand(
                                     document, elementId, nsUri, qName, local, attr.getValue()));
                         }
-                        selectedElementId = elementId;
-                        rebuildPropertiesPanel(elementId);
                         runValidation();
+                        refreshPropertiesPanel(elementId);
                     }
                 });
             }
         });
 
-        propertiesScroll = new ScrolledComposite(sash, SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
-        propertiesScroll.setExpandHorizontal(true);
-        propertiesScroll.setExpandVertical(true);
-        propertiesContent = new Composite(propertiesScroll, SWT.NONE);
-        propertiesContent.setLayout(new GridLayout(2, false));
-        propertiesScroll.setContent(propertiesContent);
+        applyGridPreference();
+        IPreferenceStore preferences = preferenceStore();
+        if (preferences != null) {
+            gridPreferenceListener = event -> {
+                if (BpmnUiActivator.PREF_SHOW_GRID.equals(event.getProperty())) {
+                    applyGridPreference();
+                }
+            };
+            preferences.addPropertyChangeListener(gridPreferenceListener);
+        }
 
+        propertiesPanel = new PropertiesPanel(sash, images, propertyHost);
         sash.setWeights(75, 25);
-        rebuildPropertiesPanel(null);
+        refreshPropertiesPanel(null);
 
         int idx = addPage(root);
         setPageText(idx, "Diagram");
+    }
+
+    /** Icon toolbar (edit, view, layout, export groups), validation summary, and the runtime selector. */
+    private void createToolbarRow(Composite root) {
+        Composite row = new Composite(root, SWT.NONE);
+        row.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        GridLayout rowLayout = new GridLayout(5, false);
+        rowLayout.marginWidth = 4;
+        rowLayout.marginHeight = 2;
+        row.setLayout(rowLayout);
+
+        ToolBar bar = new ToolBar(row, SWT.FLAT | SWT.HORIZONTAL);
+        bar.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        addTool(bar, "validate", "Validate", this::runValidation);
+        new ToolItem(bar, SWT.SEPARATOR);
+        undoItem = addTool(bar, "undo", "Undo", this::undoAction);
+        redoItem = addTool(bar, "redo", "Redo", this::redoAction);
+        new ToolItem(bar, SWT.SEPARATOR);
+        addTool(bar, "zoom_in", "Zoom in", () -> zoomRenderer("in"));
+        addTool(bar, "zoom_out", "Zoom out", () -> zoomRenderer("out"));
+        addTool(bar, "fit", "Fit diagram to window", () -> zoomRenderer("fit"));
+        addTool(bar, "actual_size", "Actual size (100%)", () -> zoomRenderer("reset"));
+        createGridItem(bar);
+        new ToolItem(bar, SWT.SEPARATOR);
+        addTool(bar, "layout", "Generate or repair diagram layout (BPMNDI)", this::repairLayoutAction);
+        new ToolItem(bar, SWT.SEPARATOR);
+        createExportItem(bar);
+
+        Composite spacer = new Composite(row, SWT.NONE);
+        spacer.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        validationSummary = new ValidationSummary(row, images, this::openProblemsView);
+
+        Label rtLabel = new Label(row, SWT.NONE);
+        rtLabel.setText("Runtime:");
+        rtLabel.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        rtLabel.setForeground(JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR));
+
+        runtimeCombo = new Combo(row, SWT.DROP_DOWN | SWT.READ_ONLY);
+        runtimeCombo.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        List<ITargetRuntime> allRuntimes = RuntimeRegistry.getInstance().getAllRuntimes();
+        int selectedIdx = 0;
+        for (int i = 0; i < allRuntimes.size(); i++) {
+            ITargetRuntime rt = allRuntimes.get(i);
+            runtimeCombo.add(rt.getName());
+            if (activeRuntime != null && rt.getId().equals(activeRuntime.getId())) {
+                selectedIdx = i;
+            }
+        }
+        runtimeCombo.select(selectedIdx);
+        runtimeCombo.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                int idx = runtimeCombo.getSelectionIndex();
+                if (idx >= 0 && idx < allRuntimes.size()) {
+                    switchTargetRuntime(allRuntimes.get(idx));
+                }
+            }
+        });
+        updateUndoRedoItems();
+    }
+
+    /** Background grid toggle. The choice is a preference, so every open editor follows it. */
+    private void createGridItem(ToolBar bar) {
+        gridItem = new ToolItem(bar, SWT.CHECK);
+        ImageDescriptor descriptor = BpmnImages.toolbar("grid");
+        gridItem.setImage(images.createImage(descriptor));
+        gridItem.setDisabledImage(images.createImage(ImageDescriptor.createWithFlags(descriptor, SWT.IMAGE_DISABLE)));
+        gridItem.setToolTipText("Show grid");
+        gridItem.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                setGridPreference(gridItem.getSelection());
+            }
+        });
+    }
+
+    private static IPreferenceStore preferenceStore() {
+        return BpmnUiActivator.getDefault() == null ? null : BpmnUiActivator.getDefault().getPreferenceStore();
+    }
+
+    private void setGridPreference(boolean show) {
+        IPreferenceStore store = preferenceStore();
+        if (store == null) {
+            return;
+        }
+        store.setValue(BpmnUiActivator.PREF_SHOW_GRID, show);
+        if (store instanceof IPersistentPreferenceStore persistent) {
+            try {
+                persistent.save();
+            } catch (IOException ex) {
+                reportError("Could not save the grid preference: " + ex.getMessage());
+            }
+        }
+    }
+
+    /** Brings the toolbar item and the canvas in line with the grid preference (also called on every change). */
+    private void applyGridPreference() {
+        IPreferenceStore store = preferenceStore();
+        boolean show = store == null || store.getBoolean(BpmnUiActivator.PREF_SHOW_GRID);
+        if (gridItem != null && !gridItem.isDisposed()) {
+            gridItem.setSelection(show);
+        }
+        if (renderer != null) {
+            renderer.setGridVisible(show);
+        }
+    }
+
+    private ToolItem addTool(ToolBar bar, String icon, String tooltip, Runnable action) {
+        ToolItem item = new ToolItem(bar, SWT.PUSH);
+        ImageDescriptor descriptor = BpmnImages.toolbar(icon);
+        item.setImage(images.createImage(descriptor));
+        item.setDisabledImage(images.createImage(ImageDescriptor.createWithFlags(descriptor, SWT.IMAGE_DISABLE)));
+        item.setToolTipText(tooltip);
+        item.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                action.run();
+            }
+        });
+        return item;
+    }
+
+    /** Export as a drop-down: the main part exports SVG, the arrow offers SVG or PNG. */
+    private void createExportItem(ToolBar bar) {
+        ToolItem export = new ToolItem(bar, SWT.DROP_DOWN);
+        ImageDescriptor descriptor = BpmnImages.toolbar("export");
+        export.setImage(images.createImage(descriptor));
+        export.setDisabledImage(images.createImage(ImageDescriptor.createWithFlags(descriptor, SWT.IMAGE_DISABLE)));
+        export.setToolTipText("Export diagram as SVG or PNG");
+        Menu exportMenu = new Menu(bar.getShell(), SWT.POP_UP);
+        bar.addDisposeListener(e -> exportMenu.dispose());
+        MenuItem svgItem = new MenuItem(exportMenu, SWT.PUSH);
+        svgItem.setText("Export as SVG…");
+        svgItem.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                exportSvgAction();
+            }
+        });
+        MenuItem pngItem = new MenuItem(exportMenu, SWT.PUSH);
+        pngItem.setText("Export as PNG…");
+        pngItem.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                exportPngAction();
+            }
+        });
+        export.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                if (e.detail == SWT.ARROW) {
+                    Rectangle b = export.getBounds();
+                    Point p = bar.toDisplay(b.x, b.y + b.height);
+                    exportMenu.setLocation(p);
+                    exportMenu.setVisible(true);
+                } else {
+                    exportSvgAction();
+                }
+            }
+        });
+    }
+
+    private void undoAction() {
+        if (commandStack.canUndo()) {
+            commandStack.undo();
+            reloadRendererFromDocument(true);
+            runValidation();
+        }
+    }
+
+    private void redoAction() {
+        if (commandStack.canRedo()) {
+            commandStack.redo();
+            reloadRendererFromDocument(true);
+            runValidation();
+        }
+    }
+
+    private void updateUndoRedoItems() {
+        if (undoItem == null || undoItem.isDisposed()) {
+            return;
+        }
+        undoItem.setEnabled(commandStack.canUndo());
+        undoItem.setToolTipText(withLabel("Undo", commandStack.getUndoLabel()));
+        redoItem.setEnabled(commandStack.canRedo());
+        redoItem.setToolTipText(withLabel("Redo", commandStack.getRedoLabel()));
+    }
+
+    private static String withLabel(String action, String commandLabel) {
+        return commandLabel == null || commandLabel.isBlank() ? action : action + " " + commandLabel;
+    }
+
+    private void zoomRenderer(String action) {
+        if (renderer != null) {
+            renderer.zoom(action);
+        }
+    }
+
+    private void repairLayoutAction() {
+        int generated = DiagramLayoutGenerator.generateMissingDi(document);
+        if (generated > 0) {
+            markChangedOutsideCommandStack();
+            reloadRendererFromDocument(true);
+            refreshSourceTextFromDocument();
+            runValidation();
+            reportStatus("Generated " + generated + " missing BPMNDI elements.");
+        } else {
+            reportStatus("All process elements already have BPMNDI geometry.");
+        }
     }
 
     private void createXmlSourcePage() {
@@ -468,7 +637,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             // Invalid XML throws before mutating in-memory DOM (FR-04)
             document.replaceFromSourceXml(text);
             sourceErrorLabel.setText("XML Source valid and synced to diagram.");
-            setDirty(true);
+            markChangedOutsideCommandStack();
             reloadRendererFromDocument();
             runValidation();
             if (outlinePage != null) {
@@ -489,224 +658,192 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 // non-fatal
             }
         }
-        statusLabel.setText("Active profile: " + newRuntime.getName() + " (non-destructive switch)");
-        rebuildPropertiesPanel(selectedElementId);
+        reportStatus("Active profile: " + newRuntime.getName() + " (non-destructive switch)");
+        refreshPropertiesPanel(selectedElementId);
         runValidation();
     }
 
-    private void rebuildPropertiesPanel(String elementId) {
-        if (propertiesContent == null || propertiesContent.isDisposed()) {
+    /**
+     * The single entry point for properties panel updates. Calls are coalesced: several requests in one event
+     * loop turn produce one refresh that reads the latest selection, so the panel never rebuilds twice.
+     */
+    private void refreshPropertiesPanel(String elementId) {
+        selectedElementId = elementId;
+        if (propertiesRefreshPending) {
             return;
         }
-        for (Control c : propertiesContent.getChildren()) {
-            c.dispose();
-        }
+        propertiesRefreshPending = true;
+        Display.getDefault().asyncExec(() -> {
+            propertiesRefreshPending = false;
+            if (propertiesPanel != null && !propertiesPanel.isDisposed() && document != null
+                    && activeRuntime != null) {
+                propertiesPanel.show(document, activeRuntime, selectedElementId);
+            }
+        });
+    }
 
-        Element target = (elementId != null)
-                ? document.findElementById(elementId)
-                : (document.getProcesses().isEmpty() ? document.getDefinitionsElement() : document.getProcesses().get(0));
-
-        if (target == null) {
-            new Label(propertiesContent, SWT.NONE).setText("No element selected.");
-            propertiesContent.layout(true);
+    /**
+     * Applies a property command, then refreshes the canvas and validation. The panel refreshes through the
+     * command stack listener. A null command (an unchanged value) does nothing.
+     */
+    private void applyPropertyCommand(ICommand command) {
+        if (command == null) {
             return;
         }
+        try {
+            commandStack.execute(command);
+        } catch (RuntimeException ex) {
+            reportError("Property change rejected: " + ex.getMessage());
+            refreshPropertiesPanel(selectedElementId);
+            return;
+        }
+        clearStatusError();
+        reloadRendererFromDocument(true);
+        runValidation();
+    }
 
-        String targetId = target.getAttribute("id");
-        String localName = target.getLocalName() != null ? target.getLocalName() : target.getNodeName();
+    private boolean renameElementId(String oldId, String newId) {
+        try {
+            commandStack.execute(new RenameIdCommand(document, oldId, newId));
+        } catch (Exception ex) {
+            reportError("ID rename rejected: " + ex.getMessage());
+            return false;
+        }
+        clearStatusError();
+        reloadRendererFromDocument(true);
+        runValidation();
+        refreshPropertiesPanel(newId);
+        return true;
+    }
 
-        Label header = new Label(propertiesContent, SWT.NONE);
-        header.setText("Element: " + localName + " [" + activeRuntime.getName() + "]");
-        GridData headerGd = new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1);
-        header.setLayoutData(headerGd);
+    // ================================================================ status line
 
-        // Reference-aware ID editor (FR-05)
-        new Label(propertiesContent, SWT.NONE).setText("ID:");
-        Text idField = new Text(propertiesContent, SWT.BORDER);
-        idField.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        idField.setText(targetId != null ? targetId : "");
-        idField.addListener(SWT.FocusOut, ev -> {
-            String newId = idField.getText().trim();
-            if (!newId.isBlank() && targetId != null && !newId.equals(targetId)) {
+    private IStatusLineManager statusLine() {
+        IEditorSite site = getEditorSite();
+        return site == null ? null : site.getActionBars().getStatusLineManager();
+    }
+
+    /** A transient message. Clears any error from an earlier failed action. */
+    private void reportStatus(String message) {
+        IStatusLineManager line = statusLine();
+        if (line != null) {
+            line.setErrorMessage(null);
+            line.setMessage(message);
+        }
+    }
+
+    private void reportError(String message) {
+        IStatusLineManager line = statusLine();
+        if (line != null) {
+            line.setErrorMessage(message);
+        }
+    }
+
+    private void clearStatusError() {
+        IStatusLineManager line = statusLine();
+        if (line != null) {
+            line.setErrorMessage(null);
+        }
+    }
+
+    private void openProblemsView() {
+        try {
+            getSite().getPage().showView(IPageLayout.ID_PROBLEM_VIEW);
+        } catch (PartInitException ex) {
+            reportError("Could not open the Problems view: " + ex.getMessage());
+        }
+    }
+
+    // ================================================================ dialogs and workspace queries
+
+    /** A process found while scanning the workspace, with its project-relative location. */
+    private record ProcessEntry(Choice choice, String location) {
+        String display() {
+            return PropertiesPanel.referenceLabel(choice) + " — " + location;
+        }
+    }
+
+    private String promptForNewName(ReferenceKind kind) {
+        InputDialog dialog = new InputDialog(getSite().getShell(), "New " + kind.elementName(),
+                "Name for the new " + kind.elementName() + ":", "",
+                value -> value == null || value.isBlank() ? "Enter a name." : null);
+        if (dialog.open() != Window.OK) {
+            return null;
+        }
+        return dialog.getValue().trim();
+    }
+
+    /**
+     * Lists processes from every .bpmn/.bpmn2 file in the workspace (derived resources skipped) and returns
+     * the id of the one picked, or null. Files are only read and parsed; nothing is executed or fetched.
+     */
+    private String browseProcesses() {
+        List<ProcessEntry> entries = new ArrayList<>();
+        try {
+            new ProgressMonitorDialog(getSite().getShell()).run(true, true, monitor -> {
+                monitor.beginTask("Scanning workspace for BPMN processes", IProgressMonitor.UNKNOWN);
                 try {
-                    commandStack.execute(new RenameIdCommand(document, targetId, newId));
-                    selectedElementId = newId;
-                    reloadRendererFromDocument();
-                    runValidation();
-                } catch (Exception ex) {
-                    idField.setText(targetId);
-                    statusLabel.setText("ID rename rejected: " + ex.getMessage());
-                }
-            }
-        });
-
-        // Standard Name editor
-        new Label(propertiesContent, SWT.NONE).setText("Name:");
-        Text nameField = new Text(propertiesContent, SWT.BORDER);
-        nameField.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        nameField.setText(target.getAttribute("name"));
-        nameField.addListener(SWT.FocusOut, ev -> {
-            String newName = nameField.getText();
-            if (!newName.equals(target.getAttribute("name")) && targetId != null && !targetId.isBlank()) {
-                commandStack.execute(new SetAttributeCommand(document, targetId, "name", newName));
-                reloadRendererFromDocument();
-            }
-        });
-
-        // Documentation editor (FR-05)
-        new Label(propertiesContent, SWT.NONE).setText("Documentation:");
-        Text docField = new Text(propertiesContent, SWT.BORDER | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
-        GridData docGd = new GridData(SWT.FILL, SWT.CENTER, true, false);
-        docGd.heightHint = 48;
-        docField.setLayoutData(docGd);
-        String currentDoc = readChildText(target, "documentation");
-        docField.setText(currentDoc);
-        docField.addListener(SWT.FocusOut, ev -> {
-            String newDoc = docField.getText();
-            if (!newDoc.equals(currentDoc) && targetId != null && !targetId.isBlank()) {
-                commandStack.execute(new SetDocumentationCommand(document, targetId, newDoc));
-            }
-        });
-
-        // Sequence flow condition expression editor (FR-05)
-        if ("sequenceFlow".equals(localName) && targetId != null && !targetId.isBlank()) {
-            Element condEl = findDirectBpmnChild(target, "conditionExpression");
-            String currentExpr = condEl != null ? condEl.getTextContent() : "";
-            String currentLang = condEl != null ? condEl.getAttribute("language") : "";
-
-            new Label(propertiesContent, SWT.NONE).setText("Condition Expr:");
-            Text exprField = new Text(propertiesContent, SWT.BORDER | SWT.MULTI | SWT.WRAP);
-            GridData exprGd = new GridData(SWT.FILL, SWT.CENTER, true, false);
-            exprGd.heightHint = 40;
-            exprField.setLayoutData(exprGd);
-            exprField.setText(currentExpr != null ? currentExpr : "");
-
-            new Label(propertiesContent, SWT.NONE).setText("Expr Language:");
-            Text langField = new Text(propertiesContent, SWT.BORDER);
-            langField.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-            langField.setText(currentLang != null ? currentLang : "");
-
-            Runnable applyCondition = () -> {
-                String expr = exprField.getText();
-                String lang = langField.getText().trim();
-                if (!expr.equals(currentExpr) || !lang.equals(currentLang)) {
-                    commandStack.execute(new SetFlowConditionCommand(document, targetId, expr, lang));
-                    runValidation();
-                }
-            };
-            exprField.addListener(SWT.FocusOut, ev -> applyCondition.run());
-            langField.addListener(SWT.FocusOut, ev -> applyCondition.run());
-        }
-
-        // Runtime-contributed typed property descriptors (FR-05, FR-08)
-        List<PropertyDescriptor> descriptors = activeRuntime.getPropertyDescriptors(localName);
-        for (PropertyDescriptor pd : descriptors) {
-            if (!pd.appliesTo(localName) || "name".equals(pd.localAttributeName())) {
-                continue;
-            }
-            Label lbl = new Label(propertiesContent, SWT.NONE);
-            lbl.setText(pd.label() + ":");
-            lbl.setToolTipText(pd.description());
-
-            String current = (pd.namespaceUri() != null && !pd.namespaceUri().isBlank())
-                    ? target.getAttributeNS(pd.namespaceUri(), pd.localAttributeName())
-                    : target.getAttribute(pd.localAttributeName());
-            String safeCurrent = current != null ? current : "";
-
-            if (pd.fieldType() == PropertyDescriptor.FieldType.BOOLEAN) {
-                Button check = new Button(propertiesContent, SWT.CHECK);
-                check.setSelection("true".equalsIgnoreCase(safeCurrent));
-                check.addSelectionListener(new SelectionAdapter() {
-                    @Override
-                    public void widgetSelected(SelectionEvent e) {
-                        if (targetId != null && !targetId.isBlank()) {
-                            commandStack.execute(new SetAttributeCommand(
-                                    document, targetId, pd.namespaceUri(), pd.qualifiedAttributeName(),
-                                    pd.localAttributeName(), String.valueOf(check.getSelection())));
-                            runValidation();
+                    ResourcesPlugin.getWorkspace().getRoot().accept((IResource resource) -> {
+                        if (monitor.isCanceled()) {
+                            return false;
                         }
-                    }
-                });
-            } else if (pd.fieldType() == PropertyDescriptor.FieldType.ENUM && !pd.allowedValues().isEmpty()) {
-                Combo combo = new Combo(propertiesContent, SWT.DROP_DOWN | SWT.READ_ONLY);
-                combo.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-                combo.add("");
-                for (String v : pd.allowedValues()) {
-                    combo.add(v);
+                        if (resource.isDerived()) {
+                            return false;
+                        }
+                        if (resource instanceof IFile file && isBpmnFile(file)) {
+                            monitor.subTask(file.getFullPath().toString());
+                            byte[] bytes;
+                            try (InputStream in = file.getContents()) {
+                                bytes = in.readAllBytes();
+                            } catch (IOException ex) {
+                                return true;
+                            }
+                            String location = file.getProject().getName() + "/" + file.getProjectRelativePath();
+                            for (Choice choice : ProcessCatalog.readProcesses(bytes)) {
+                                entries.add(new ProcessEntry(choice, location));
+                            }
+                        }
+                        return true;
+                    }, IResource.DEPTH_INFINITE, IResource.NONE);
+                } catch (CoreException ex) {
+                    throw new InvocationTargetException(ex);
+                } finally {
+                    monitor.done();
                 }
-                int idx = pd.allowedValues().indexOf(safeCurrent);
-                combo.select(idx >= 0 ? idx + 1 : 0);
-                combo.addSelectionListener(new SelectionAdapter() {
-                    @Override
-                    public void widgetSelected(SelectionEvent e) {
-                        if (targetId != null && !targetId.isBlank()) {
-                            String val = combo.getText();
-                            commandStack.execute(new SetAttributeCommand(
-                                    document, targetId, pd.namespaceUri(), pd.qualifiedAttributeName(),
-                                    pd.localAttributeName(), val.isBlank() ? null : val));
-                            runValidation();
-                        }
-                    }
-                });
-            } else {
-                Text field = new Text(propertiesContent, SWT.BORDER);
-                field.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-                field.setText(safeCurrent);
-                field.addListener(SWT.FocusOut, ev -> {
-                    String val = field.getText();
-                    if (!val.equals(safeCurrent) && targetId != null && !targetId.isBlank()) {
-                        commandStack.execute(new SetAttributeCommand(
-                                document, targetId, pd.namespaceUri(), pd.qualifiedAttributeName(),
-                                pd.localAttributeName(), val.isBlank() ? null : val));
-                        reloadRendererFromDocument();
-                        runValidation();
-                    }
-                });
-            }
+            });
+        } catch (InvocationTargetException ex) {
+            reportError("Workspace scan failed: " + ex.getMessage());
+            return null;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
         }
-
-        // Runtime Custom Tasks palette actions (FR-08, FR-09)
-        List<CustomTaskDescriptor> customTasks = activeRuntime.getCustomTasks();
-        if (!customTasks.isEmpty() && !document.isGraphicalReadOnly()) {
-            Label ctHeader = new Label(propertiesContent, SWT.NONE);
-            ctHeader.setText("Add " + activeRuntime.getName() + " Custom Task:");
-            ctHeader.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
-            for (CustomTaskDescriptor ct : customTasks) {
-                Button addBtn = new Button(propertiesContent, SWT.PUSH);
-                addBtn.setText("+ " + ct.name());
-                addBtn.setToolTipText(ct.description());
-                addBtn.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
-                addBtn.addSelectionListener(new SelectionAdapter() {
+        if (entries.isEmpty()) {
+            MessageDialog.openInformation(getSite().getShell(), "Browse Processes",
+                    "No BPMN processes were found in the workspace.");
+            return null;
+        }
+        ElementListSelectionDialog dialog = new ElementListSelectionDialog(getSite().getShell(),
+                new LabelProvider() {
                     @Override
-                    public void widgetSelected(SelectionEvent e) {
-                        pendingCustomTask = ct;
-                        if (renderer != null) {
-                            renderer.addCustomTask(ct.baseBpmnType(), ct.name());
-                        }
+                    public String getText(Object element) {
+                        return ((ProcessEntry) element).display();
                     }
                 });
-            }
+        dialog.setTitle("Browse Processes");
+        dialog.setMessage("Select the process to call (calledElement):");
+        dialog.setElements(entries.toArray());
+        dialog.setMultipleSelection(false);
+        if (dialog.open() != Window.OK) {
+            return null;
         }
-
-        propertiesContent.layout(true);
-        propertiesScroll.setMinSize(propertiesContent.computeSize(SWT.DEFAULT, SWT.DEFAULT));
+        Object[] result = dialog.getResult();
+        return result == null || result.length == 0 ? null : ((ProcessEntry) result[0]).choice().value();
     }
 
-    private static Element findDirectBpmnChild(Element parent, String localName) {
-        Node c = parent.getFirstChild();
-        while (c != null) {
-            if (c instanceof Element el && BpmnNamespaces.BPMN2.equals(el.getNamespaceURI())
-                    && localName.equals(el.getLocalName())) {
-                return el;
-            }
-            c = c.getNextSibling();
-        }
-        return null;
-    }
-
-    private static String readChildText(Element parent, String localName) {
-        Element el = findDirectBpmnChild(parent, localName);
-        return el != null && el.getTextContent() != null ? el.getTextContent() : "";
+    private static boolean isBpmnFile(IFile file) {
+        String ext = file.getFileExtension();
+        return "bpmn".equalsIgnoreCase(ext) || "bpmn2".equalsIgnoreCase(ext);
     }
 
     private void runValidation() {
@@ -724,11 +861,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 // ignore marker update failures on read-only/closed resources
             }
         }
-        if (statusLabel != null && !statusLabel.isDisposed()) {
-            long errors = issues.stream().filter(i -> i.severity() == com.bpmnstudio.core.validation.ValidationSeverity.ERROR).count();
-            long warnings = issues.stream().filter(i -> i.severity() == com.bpmnstudio.core.validation.ValidationSeverity.WARNING).count();
-            statusLabel.setText(String.format("Profile: %s | Errors: %d | Warnings: %d",
-                    activeRuntime.getName(), errors, warnings));
+        if (validationSummary != null) {
+            long errors = issues.stream().filter(i -> i.severity() == ValidationSeverity.ERROR).count();
+            long warnings = issues.stream().filter(i -> i.severity() == ValidationSeverity.WARNING).count();
+            validationSummary.update((int) errors, (int) warnings);
         }
     }
 
@@ -741,13 +877,14 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         dialog.setFileName(getPartName().replaceAll("\\.bpmn2?$", "") + ".svg");
         String targetPath = dialog.open();
         if (targetPath != null) {
-            try {
-                String sanitizedSvg = renderer.exportSanitizedSvg();
-                Files.writeString(Path.of(targetPath), sanitizedSvg, StandardCharsets.UTF_8);
-                statusLabel.setText("Exported sanitized SVG to " + targetPath);
-            } catch (IOException ex) {
-                MessageDialog.openError(getSite().getShell(), "SVG Export Failed", ex.getMessage());
-            }
+            renderer.requestSvgExport(svg -> Display.getDefault().asyncExec(() -> {
+                try {
+                    Files.writeString(Path.of(targetPath), svg, StandardCharsets.UTF_8);
+                    reportStatus("Exported sanitized SVG to " + targetPath);
+                } catch (IOException ex) {
+                    MessageDialog.openError(getSite().getShell(), "SVG Export Failed", ex.getMessage());
+                }
+            }));
         }
     }
 
@@ -763,7 +900,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             renderer.requestPngExport(pngBytes -> Display.getDefault().asyncExec(() -> {
                 try {
                     Files.write(Path.of(targetPath), pngBytes);
-                    statusLabel.setText("Exported PNG to " + targetPath);
+                    reportStatus("Exported PNG to " + targetPath);
                 } catch (IOException ex) {
                     MessageDialog.openError(getSite().getShell(), "PNG Export Failed", ex.getMessage());
                 }
@@ -772,15 +909,18 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     private void reloadRendererFromDocument() {
+        reloadRendererFromDocument(false);
+    }
+
+    /** Reloads the canvas. With {@code keepViewport} the zoom, scroll and selection survive the reload. */
+    private void reloadRendererFromDocument(boolean keepViewport) {
         if (renderer == null || document == null) {
             return;
         }
         try {
-            renderer.loadXml(document.toXmlString());
+            renderer.loadXml(document.toXmlString(), keepViewport);
         } catch (IOException ex) {
-            if (statusLabel != null && !statusLabel.isDisposed()) {
-                statusLabel.setText("Error preparing XML for canvas: " + ex.getMessage());
-            }
+            reportError("Error preparing XML for canvas: " + ex.getMessage());
         }
     }
 
@@ -815,7 +955,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 savingInternally = true;
                 file.setContents(new ByteArrayInputStream(bytes), true, true, monitor);
                 document.markSaved(bytes);
-                setDirty(false);
+                recordSavePoint();
                 runValidation();
             } catch (Exception e) {
                 MessageDialog.openError(getSite().getShell(), "Save Failed",
@@ -846,7 +986,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                     setInput(new FileEditorInput(newFile));
                     setPartName(newFile.getName());
                     document.markSaved(bytes);
-                    setDirty(false);
+                    recordSavePoint();
                 } catch (Exception e) {
                     MessageDialog.openError(getSite().getShell(), "Save As Failed", e.getMessage());
                 }
@@ -864,6 +1004,22 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         return dirty;
     }
 
+    /** The document is clean when the history is at the save point and nothing changed outside the stack. */
+    private void updateDirty() {
+        setDirty(changedOutsideCommandStack || commandStack.getUndoTop() != savePointCommand);
+    }
+
+    private void markChangedOutsideCommandStack() {
+        changedOutsideCommandStack = true;
+        updateDirty();
+    }
+
+    private void recordSavePoint() {
+        savePointCommand = commandStack.getUndoTop();
+        changedOutsideCommandStack = false;
+        setDirty(false);
+    }
+
     private void setDirty(boolean value) {
         if (this.dirty != value) {
             this.dirty = value;
@@ -876,11 +1032,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         String elementId = marker.getAttribute(BpmnMarkerManager.ATTR_ELEMENT_ID, null);
         if (elementId != null && !elementId.isBlank()) {
             setActivePage(0);
-            selectedElementId = elementId;
             if (renderer != null) {
                 renderer.selectElement(elementId);
             }
-            rebuildPropertiesPanel(elementId);
+            refreshPropertiesPanel(elementId);
         }
     }
 
@@ -889,11 +1044,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         if (IContentOutlinePage.class.equals(adapter)) {
             if (outlinePage == null) {
                 outlinePage = new BpmnOutlinePage(document, id -> {
-                    selectedElementId = id;
                     if (renderer != null) {
                         renderer.selectElement(id);
                     }
-                    rebuildPropertiesPanel(id);
+                    refreshPropertiesPanel(id);
                 });
             }
             return adapter.cast(outlinePage);
@@ -927,11 +1081,14 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 if (reload) {
                     try (InputStream in = file.getContents()) {
                         this.document = BpmnDocument.load(in.readAllBytes());
+                        savePointCommand = null;
+                        changedOutsideCommandStack = false;
                         commandStack.clear();
                         setDirty(false);
                         reloadRendererFromDocument();
                         refreshSourceTextFromDocument();
                         runValidation();
+                        refreshPropertiesPanel(selectedElementId);
                     } catch (Exception ex) {
                         MessageDialog.openError(getSite().getShell(), "Reload Failed", ex.getMessage());
                     }
@@ -943,9 +1100,17 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     @Override
     public void dispose() {
         ResourcesPlugin.getWorkspace().removeResourceChangeListener(this);
+        IPreferenceStore preferences = preferenceStore();
+        if (gridPreferenceListener != null && preferences != null) {
+            preferences.removePropertyChangeListener(gridPreferenceListener);
+        }
         if (renderer != null) {
             renderer.dispose();
         }
         super.dispose();
+        if (propertiesPanel != null) {
+            propertiesPanel.dispose();
+        }
+        images.dispose();
     }
 }
