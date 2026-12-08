@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<schema targetNamespace="com.bpmnstudio.runtime.api" xmlns="http://www.w3.org/2001/XMLSchema">
+<annotation>
+   <appinfo>
+      <meta.schema plugin="com.bpmnstudio.runtime.api" id="targetRuntime" name="BPMN Studio Target Runtime"/>
+   </appinfo>
+   <documentation>
+      Registers an engine-specific BPMN 2.0 target runtime profile implementing com.bpmnstudio.runtime.api.ITargetRuntime.
+   </documentation>
+</annotation>
+<element name="extension">
+   <complexType>
+      <sequence minOccurs="1" maxOccurs="unbounded">
+         <element ref="runtime"/>
+      </sequence>
+      <attribute name="point" type="string" use="required"/>
+      <attribute name="id" type="string"/>
+      <attribute name="name" type="string"/>
+   </complexType>
+</element>
+<element name="runtime">
+   <complexType>
+      <attribute name="id" type="string" use="required"/>
+      <attribute name="name" type="string" use="required"/>
+      <attribute name="class" type="string" use="required">
+         <annotation>
+            <appinfo>
+               <meta.attribute kind="java" basedOn=":com.bpmnstudio.runtime.api.ITargetRuntime"/>
+            </appinfo>
+         </annotation>
+      </attribute>
+   </complexType>
+</element>
+</schema>

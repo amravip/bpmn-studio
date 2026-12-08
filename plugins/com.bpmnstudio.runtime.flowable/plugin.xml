@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <extension point="com.bpmnstudio.runtime.api.targetRuntime">
+      <runtime
+            class="com.bpmnstudio.runtime.flowable.FlowableTargetRuntime"
+            id="com.bpmnstudio.runtime.flowable"
+            name="Flowable 7.x / 6.8.x">
+      </runtime>
+   </extension>
+</plugin>

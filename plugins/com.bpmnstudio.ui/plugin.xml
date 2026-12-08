@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <!-- Content Type for .bpmn and .bpmn2 without hijacking unrelated XML files (FR-01) -->
+   <extension point="org.eclipse.core.contenttype.contentTypes">
+      <content-type
+            base-type="org.eclipse.core.runtime.xml"
+            file-extensions="bpmn,bpmn2"
+            id="com.bpmnstudio.contentType.bpmn"
+            name="BPMN 2.0 Process Diagram"
+            priority="normal">
+      </content-type>
+   </extension>
+
+   <!-- Multi-page BPMN Studio Graphical & Source Editor (FR-01, FR-02, FR-04) -->
+   <extension point="org.eclipse.ui.editors">
+      <editor
+            class="com.bpmnstudio.ui.editor.BpmnStudioEditor"
+            default="true"
+            extensions="bpmn,bpmn2"
+            id="com.bpmnstudio.ui.editor.BpmnStudioEditor"
+            name="BPMN Studio Editor">
+         <contentTypeBinding contentTypeId="com.bpmnstudio.contentType.bpmn"/>
+      </editor>
+   </extension>
+
+   <!-- New BPMN Diagram Wizard (FR-01) -->
+   <extension point="org.eclipse.ui.newWizards">
+      <category
+            id="com.bpmnstudio.ui.wizardCategory"
+            name="BPMN Studio">
+      </category>
+      <wizard
+            category="com.bpmnstudio.ui.wizardCategory"
+            class="com.bpmnstudio.ui.wizard.NewBpmnDiagramWizard"
+            id="com.bpmnstudio.ui.wizard.NewBpmnDiagramWizard"
+            name="BPMN 2.0 Diagram">
+         <description>Create a new OMG BPMN 2.0 process or collaboration diagram.</description>
+      </wizard>
+   </extension>
+
+   <!-- Eclipse Preferences Page (FR-01, FR-07) -->
+   <extension point="org.eclipse.ui.preferencePages">
+      <page
+            class="com.bpmnstudio.ui.preferences.BpmnStudioPreferencePage"
+            id="com.bpmnstudio.ui.preferences.BpmnStudioPreferencePage"
+            name="BPMN Studio">
+      </page>
+   </extension>
+
+   <!-- Eclipse Problems View Marker Type (FR-06) -->
+   <extension
+         id="problemMarker"
+         name="BPMN Studio Validation Problem"
+         point="org.eclipse.core.resources.markers">
+      <super type="org.eclipse.core.resources.problemmarker"/>
+      <persistent value="true"/>
+      <attribute name="bpmnElementId"/>
+      <attribute name="bpmnRuleId"/>
+   </extension>
+
+   <!-- Eclipse Problems View Quick Fix Resolutions (FR-06, FR-08) -->
+   <extension point="org.eclipse.ui.ide.markerResolution">
+      <markerResolutionGenerator
+            class="com.bpmnstudio.ui.markers.BpmnMarkerResolutionGenerator"
+            markerType="com.bpmnstudio.ui.problemMarker">
+      </markerResolutionGenerator>
+   </extension>
+
+   <!-- Project Property Page for Project-Level Default Runtime (FR-07) -->
+   <extension point="org.eclipse.ui.propertyPages">
+      <page
+            class="com.bpmnstudio.ui.preferences.BpmnProjectPropertyPage"
+            id="com.bpmnstudio.ui.properties.projectRuntime"
+            name="BPMN Studio">
+         <enabledWhen>
+            <adapt type="org.eclipse.core.resources.IProject"/>
+         </enabledWhen>
+      </page>
+   </extension>
+
+   <!-- Cancellable Batch Validation Command & Context Menu (FR-06) -->
+   <extension point="org.eclipse.ui.commands">
+      <command
+            id="com.bpmnstudio.ui.commands.validateBpmn"
+            name="Validate BPMN 2.0 Diagrams">
+      </command>
+   </extension>
+   <extension point="org.eclipse.ui.handlers">
+      <handler
+            class="com.bpmnstudio.ui.handlers.ValidateBpmnHandler"
+            commandId="com.bpmnstudio.ui.commands.validateBpmn">
+      </handler>
+   </extension>
+   <extension point="org.eclipse.ui.menus">
+      <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
+         <command
+               commandId="com.bpmnstudio.ui.commands.validateBpmn"
+               label="Validate BPMN 2.0 Diagrams"
+               style="push">
+            <visibleWhen checkEnabled="false">
+               <with variable="activeMenuSelection">
+                  <iterate ifEmpty="false" operator="or">
+                     <adapt type="org.eclipse.core.resources.IResource"/>
+                  </iterate>
+               </with>
+            </visibleWhen>
+         </command>
+      </menuContribution>
+   </extension>
+</plugin>

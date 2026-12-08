@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="com.bpmnstudio.feature.sdk"
+      label="BPMN Studio — Runtime Extension SDK &amp; Sample Runtime"
+      version="1.0.0.qualifier"
+      provider-name="BPMN Studio Contributors">
+   <description>
+      Public extension contracts, source bundles, and the Acme Sample third-party target runtime extension demonstrating extensibility without core edits.
+   </description>
+   <copyright>
+      Copyright (c) 2026 BPMN Studio Contributors.
+   </copyright>
+   <license url="https://www.apache.org/licenses/LICENSE-2.0">
+      Apache License, Version 2.0 (Apache-2.0)
+   </license>
+
+   <requires>
+      <import feature="com.bpmnstudio.feature.core" version="1.0.0" match="greaterOrEqual"/>
+   </requires>
+
+   <plugin id="com.bpmnstudio.runtime.sample" version="0.0.0"/>
+</feature>

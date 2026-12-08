@@ -1,0 +1,16 @@
+{
+  "name": "bpmn-studio-renderer-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline bundled bpmn-js canvas for BPMN Studio for Eclipse",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "bpmn-js": "17.11.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <extension point="com.bpmnstudio.runtime.api.targetRuntime">
+      <runtime
+            class="com.bpmnstudio.runtime.sample.AcmeSampleRuntime"
+            id="com.bpmnstudio.runtime.sample.acme"
+            name="Acme Sample Engine 1.0 (SDK Example)">
+      </runtime>
+   </extension>
+</plugin>

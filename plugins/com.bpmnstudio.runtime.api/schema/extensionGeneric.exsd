@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<schema targetNamespace="com.bpmnstudio.runtime.api" xmlns="http://www.w3.org/2001/XMLSchema">
+<annotation>
+   <appinfo>
+      <meta.schema plugin="com.bpmnstudio.runtime.api" id="extensionGeneric" name="BPMN Studio Runtime Extension Contribution"/>
+   </appinfo>
+   <documentation>
+      Declarative and Java adapter extension point schema for BPMN Studio runtime extensions (FR-08).
+   </documentation>
+</annotation>
+<element name="extension">
+   <complexType>
+      <sequence minOccurs="0" maxOccurs="unbounded">
+         <element ref="contribution"/>
+      </sequence>
+      <attribute name="point" type="string" use="required"/>
+      <attribute name="id" type="string"/>
+      <attribute name="name" type="string"/>
+   </complexType>
+</element>
+<element name="contribution">
+   <complexType>
+      <attribute name="id" type="string" use="required"/>
+      <attribute name="runtimeId" type="string" use="required"/>
+      <attribute name="class" type="string"/>
+   </complexType>
+</element>
+</schema>

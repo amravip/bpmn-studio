@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.bpmnstudio</groupId>
+        <artifactId>bpmn-studio-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>com.bpmnstudio.repository</artifactId>
+    <packaging>eclipse-repository</packaging>
+    <name>BPMN Studio Eclipse p2 Update Site</name>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>tycho-p2-repository-plugin</artifactId>
+                <version>${tycho.version}</version>
+                <configuration>
+                    <createArtifactRepository>true</createArtifactRepository>
+                    <includeAllDependencies>false</includeAllDependencies>
+                </configuration>
+            </plugin>
+
+            <!-- Generate CycloneDX SBOM (NFR-10, Section 10) -->
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
+                <version>2.9.0</version>
+                <executions>
+                    <execution>
+                        <id>generate-sbom</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>makeBom</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <projectType>application</projectType>
+                    <schemaVersion>1.5</schemaVersion>
+                    <outputFormat>all</outputFormat>
+                    <outputName>bpmn-studio-sbom</outputName>
+                </configuration>
+            </plugin>
+
+            <!-- Generate SHA-256 checksum for p2 repository ZIP (Section 10) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>generate-sha256</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <checksum file="${project.build.directory}/${project.artifactId}-${project.version}.zip"
+                                          algorithm="SHA-256"
+                                          fileext=".sha256"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+          PGP-sign every artifact in the p2 update site so Eclipse does not warn about
+          unsigned content during install. Uses the pure-Java Bouncy Castle signer: no gpg
+          binary or keyring needed. Activate with -Psign and supply:
+            -Dtycho.pgp.signer.bc.secretKeys=<path to a file holding the ASCII-armored secret key>
+            MAVEN_GPG_PASSPHRASE environment variable (key passphrase)
+          The signer's public key is embedded in the repository metadata.
+        -->
+        <profile>
+            <id>sign</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.eclipse.tycho</groupId>
+                        <artifactId>tycho-gpg-plugin</artifactId>
+                        <version>${tycho.version}</version>
+                        <executions>
+                            <execution>
+                                <id>pgpsigner</id>
+                                <goals>
+                                    <goal>sign-p2-artifacts</goal>
+                                </goals>
+                                <configuration>
+                                    <signer>bc</signer>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

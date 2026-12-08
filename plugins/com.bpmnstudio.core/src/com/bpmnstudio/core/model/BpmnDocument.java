@@ -1,0 +1,322 @@
+package com.bpmnstudio.core.model;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+
+import org.w3c.dom.Attr;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+import com.bpmnstudio.core.xml.BpmnNamespaces;
+import com.bpmnstudio.core.xml.LossySerializationException;
+import com.bpmnstudio.core.xml.XmlPreservationMerger;
+import com.bpmnstudio.core.xml.XmlSecurity;
+
+/**
+ * Single authoritative in-memory BPMN 2.0 XML document per editor session (FR-04, ADR-003).
+ *
+ * <p>Guarantees:
+ * <ul>
+ *   <li>Hardened XML parsing (DTD/XXE disabled, bounded size and depth).</li>
+ *   <li>Byte-identical persistence when saved without edits.</li>
+ *   <li>Atomic, validated serialization (never emits truncated XML).</li>
+ *   <li>Preservation of unknown vendor namespaces, extensionElements, comments, CDATA, and non-process roots.</li>
+ * </ul>
+ */
+public final class BpmnDocument {
+
+    private byte[] originalBytes;
+    private Charset charset;
+    private Document dom;
+    private boolean dirty;
+    private String graphicalReadOnlyReason;
+
+    private BpmnDocument(byte[] originalBytes, Charset charset, Document dom) {
+        this.originalBytes = originalBytes != null ? Arrays.copyOf(originalBytes, originalBytes.length) : new byte[0];
+        this.charset = charset != null ? charset : StandardCharsets.UTF_8;
+        this.dom = Objects.requireNonNull(dom, "dom");
+        this.dirty = false;
+    }
+
+    public static BpmnDocument load(byte[] rawBytes) throws IOException {
+        try {
+            Document parsed = XmlSecurity.parseSecurely(rawBytes);
+            Element root = parsed.getDocumentElement();
+            if (root == null || !"definitions".equals(root.getLocalName())
+                    || !BpmnNamespaces.BPMN2.equals(root.getNamespaceURI())) {
+                throw new IOException("Document root is not an OMG BPMN 2.0 <definitions> element.");
+            }
+            Charset detected = detectCharset(parsed);
+            BpmnDocument doc = new BpmnDocument(rawBytes, detected, parsed);
+            doc.inspectReadOnlyConditions();
+            return doc;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Failed to parse BPMN 2.0 XML: " + e.getMessage(), e);
+        }
+    }
+
+    public static BpmnDocument fromString(String xml) throws IOException {
+        return load(xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Charset detectCharset(Document doc) {
+        String enc = doc.getXmlEncoding();
+        if (enc != null && !enc.isBlank()) {
+            try {
+                return Charset.forName(enc);
+            } catch (Exception ignored) {
+                // fallback to UTF-8
+            }
+        }
+        return StandardCharsets.UTF_8;
+    }
+
+    private void inspectReadOnlyConditions() {
+        // If document contains ONLY Choreography/Conversation with no Process or Collaboration,
+        // flag graphical editing read-only (XML source & preservation remain available, FR-03/FR-04).
+        boolean hasProcessOrCollab = !getElementsByBpmnLocalName("process").isEmpty()
+                || !getElementsByBpmnLocalName("collaboration").isEmpty();
+        boolean hasChoreographyOrConv = !getElementsByBpmnLocalName("choreography").isEmpty()
+                || !getElementsByBpmnLocalName("conversation").isEmpty();
+        if (!hasProcessOrCollab && hasChoreographyOrConv) {
+            this.graphicalReadOnlyReason =
+                    "This file contains BPMN Choreography/Conversation definitions without a Process diagram. "
+                    + "Graphical editing is disabled to preserve content; use the XML Source tab to inspect or edit.";
+        }
+    }
+
+    public Document getDom() {
+        return dom;
+    }
+
+    public Element getDefinitionsElement() {
+        return dom.getDocumentElement();
+    }
+
+    public Charset getCharset() {
+        return charset;
+    }
+
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    public void markDirty() {
+        this.dirty = true;
+    }
+
+    public boolean isGraphicalReadOnly() {
+        return graphicalReadOnlyReason != null;
+    }
+
+    public String getGraphicalReadOnlyReason() {
+        return graphicalReadOnlyReason;
+    }
+
+    public void setGraphicalReadOnlyReason(String reason) {
+        this.graphicalReadOnlyReason = reason;
+    }
+
+    /**
+     * Applies an updated XML snapshot produced by the graphical renderer, merging it
+     * through {@link XmlPreservationMerger} so unknown vendor metadata and extensions survive.
+     */
+    public void applyGraphicalXmlUpdate(String rendererXml) {
+        if (isGraphicalReadOnly()) {
+            throw new LossySerializationException(
+                    "Graphical modification blocked in read-only mode: " + graphicalReadOnlyReason);
+        }
+        Document merged = XmlPreservationMerger.mergeGraphicalUpdate(this.dom, rendererXml);
+        this.dom = merged;
+        this.dirty = true;
+    }
+
+    /**
+     * Replaces the authoritative DOM from an editable XML source view after secure parse validation.
+     */
+    public void replaceFromSourceXml(String sourceXml) throws IOException {
+        byte[] bytes = sourceXml.getBytes(charset);
+        Document parsed;
+        try {
+            parsed = XmlSecurity.parseSecurely(bytes);
+        } catch (Exception e) {
+            throw new IOException("Invalid BPMN XML source: " + e.getMessage(), e);
+        }
+        Element root = parsed.getDocumentElement();
+        if (root == null || !"definitions".equals(root.getLocalName())
+                || !BpmnNamespaces.BPMN2.equals(root.getNamespaceURI())) {
+            throw new IOException("Source XML root must be a BPMN 2.0 <definitions> element.");
+        }
+        this.dom = parsed;
+        this.dirty = true;
+    }
+
+    /**
+     * Restores an earlier DOM snapshot (used by undo/redo of graphical updates).
+     */
+    public void restoreXmlSnapshot(String xmlSnapshot, boolean wasDirty) throws IOException {
+        try {
+            this.dom = XmlSecurity.parseSecurely(xmlSnapshot.getBytes(charset));
+            this.dirty = wasDirty;
+        } catch (Exception e) {
+            throw new IOException("Failed to restore XML snapshot: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Marks the current state as cleanly persisted on disk and refreshes the no-op byte baseline.
+     */
+    public void markSaved(byte[] persistedBytes) {
+        this.originalBytes = Arrays.copyOf(persistedBytes, persistedBytes.length);
+        this.dirty = false;
+    }
+
+    /**
+     * Serializes the document to bytes.
+     * If unmodified ({@code !isDirty()}), returns the exact original bytes (FR-04).
+     * If modified, serializes atomically to an in-memory buffer and validates well-formedness before returning.
+     */
+    public byte[] toBytes() throws IOException {
+        if (!dirty && originalBytes != null && originalBytes.length > 0) {
+            return Arrays.copyOf(originalBytes, originalBytes.length);
+        }
+        byte[] serialized = serializeDom(this.dom, this.charset);
+        // Atomic safety check: ensure serialized output is well-formed XML before caller writes to disk (NFR-04)
+        try {
+            XmlSecurity.parseSecurely(serialized);
+        } catch (Exception e) {
+            throw new IOException("Refusing to emit corrupt BPMN XML serialization: " + e.getMessage(), e);
+        }
+        return serialized;
+    }
+
+    public String toXmlString() throws IOException {
+        return new String(toBytes(), charset);
+    }
+
+    public static byte[] serializeDom(Document document, Charset charset) throws IOException {
+        try {
+            Transformer transformer = XmlSecurity.newSecureTransformerFactory().newTransformer();
+            transformer.setOutputProperty(OutputKeys.ENCODING, charset.name());
+            transformer.setOutputProperty(OutputKeys.METHOD, "xml");
+            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            transformer.transform(new DOMSource(document), new StreamResult(out));
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new IOException("XML serialization failed: " + e.getMessage(), e);
+        }
+    }
+
+    public Element findElementById(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        return findByIdRecursive(dom.getDocumentElement(), id);
+    }
+
+    private Element findByIdRecursive(Element element, String id) {
+        if (id.equals(element.getAttribute("id"))) {
+            return element;
+        }
+        Node child = element.getFirstChild();
+        while (child != null) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                Element found = findByIdRecursive((Element) child, id);
+                if (found != null) {
+                    return found;
+                }
+            }
+            child = child.getNextSibling();
+        }
+        return null;
+    }
+
+    public List<Element> getElementsByBpmnLocalName(String localName) {
+        List<Element> results = new ArrayList<>();
+        NodeList nodes = dom.getElementsByTagNameNS(BpmnNamespaces.BPMN2, localName);
+        for (int i = 0; i < nodes.getLength(); i++) {
+            if (nodes.item(i) instanceof Element el) {
+                results.add(el);
+            }
+        }
+        return results;
+    }
+
+    public List<Element> getProcesses() {
+        return getElementsByBpmnLocalName("process");
+    }
+
+    public List<Element> getAllElements() {
+        List<Element> all = new ArrayList<>();
+        collectElements(dom.getDocumentElement(), all);
+        return all;
+    }
+
+    private void collectElements(Element el, List<Element> acc) {
+        acc.add(el);
+        Node child = el.getFirstChild();
+        while (child != null) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                collectElements((Element) child, acc);
+            }
+            child = child.getNextSibling();
+        }
+    }
+
+    public Map<String, String> getNamespaceDeclarations() {
+        Map<String, String> map = new LinkedHashMap<>();
+        Element root = getDefinitionsElement();
+        NamedNodeMap attrs = root.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Attr attr = (Attr) attrs.item(i);
+            String name = attr.getName();
+            if ("xmlns".equals(name)) {
+                map.put("", attr.getValue());
+            } else if (name.startsWith("xmlns:")) {
+                map.put(name.substring("xmlns:".length()), attr.getValue());
+            }
+        }
+        return map;
+    }
+
+    public String getExporter() {
+        return getDefinitionsElement().getAttribute("exporter");
+    }
+
+    public String getExporterVersion() {
+        return getDefinitionsElement().getAttribute("exporterVersion");
+    }
+
+    public String getTargetNamespace() {
+        return getDefinitionsElement().getAttribute("targetNamespace");
+    }
+
+    public boolean hasDiagramInterchange() {
+        NodeList diagrams = dom.getElementsByTagNameNS(BpmnNamespaces.BPMNDI, "BPMNDiagram");
+        if (diagrams.getLength() == 0) {
+            return false;
+        }
+        NodeList shapes = dom.getElementsByTagNameNS(BpmnNamespaces.BPMNDI, "BPMNShape");
+        return shapes.getLength() > 0;
+    }
+}

@@ -1,0 +1,76 @@
+package com.bpmnstudio.runtime.api;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.validation.IBpmnValidator;
+import com.bpmnstudio.core.validation.ValidationIssue;
+
+/**
+ * Versioned public Service Provider Interface (SPI) for independently installable
+ * BPMN 2.0 target-runtime extensions (FR-07, FR-08).
+ */
+public interface ITargetRuntime {
+
+    String getId();
+
+    String getName();
+
+    String getEngineVersionRange();
+
+    String getDescription();
+
+    /**
+     * Map of preferred namespace prefix -> vendor namespace URI owned by this runtime.
+     */
+    default Map<String, String> getVendorNamespaces() {
+        return Map.of();
+    }
+
+    /**
+     * Inspects a BPMN document for engine-specific namespaces, attributes, or exporter metadata.
+     * Must NEVER mutate the document or execute model scripts.
+     */
+    default RuntimeDetectionResult detect(BpmnDocument document) {
+        return RuntimeDetectionResult.NONE;
+    }
+
+    /**
+     * Declares render/create/edit/preserve/execute support for a BPMN 2.0 element local name.
+     * Existing unsupported nodes must ALWAYS keep PRESERVE and RENDER so they are never hidden or erased (FR-07).
+     */
+    default Set<CapabilityLevel> getCapabilities(String bpmnElementLocalName) {
+        return EnumSet.allOf(CapabilityLevel.class);
+    }
+
+    default List<PropertyDescriptor> getPropertyDescriptors(String bpmnElementLocalName) {
+        return List.of();
+    }
+
+    default List<CustomTaskDescriptor> getCustomTasks() {
+        return List.of();
+    }
+
+    default List<PaletteEntryDescriptor> getPaletteEntries() {
+        return List.of();
+    }
+
+    default List<IBpmnValidator> getValidators() {
+        return List.of();
+    }
+
+    default List<IQuickFix> getQuickFixes(ValidationIssue issue) {
+        return List.of();
+    }
+
+    /**
+     * Receives declarative text resources discovered in the user's Eclipse project
+     * (such as {@code .wid} work item definitions) as plain data.
+     * Implementations MUST NOT execute scripts or load arbitrary user classes (NFR-08).
+     */
+    default void onProjectResource(String fileName, String textContent) {
+    }
+}

@@ -1,0 +1,29 @@
+# BPMN Studio for Eclipse — Notices and Third-Party Attributions
+
+Copyright (c) 2026 BPMN Studio Contributors.
+Original code is licensed under the Apache License, Version 2.0 (Apache-2.0).
+
+This project is an independent implementation inspired by the goals of
+Eclipse BPMN2 Modeler and the OMG BPMN 2.0.2 specification. It is not an
+official Eclipse Foundation project unless formally contributed and approved.
+
+## Third-Party Components
+
+1. **bpmn-js** (https://bpmn.io/)
+   - License: bpmn.io License (https://bpmn.io/license)
+   - Requirement: The bpmn.io project watermark/logo displayed in rendered
+     diagrams is preserved intact and unobstructed in all distributions.
+
+2. **Eclipse Platform / SWT / OSGi / PDE / Tycho**
+   - License: Eclipse Public License 2.0 (EPL-2.0)
+
+3. **JUnit 5** (Test scope)
+   - License: Eclipse Public License 2.0 (EPL-2.0)
+
+4. **jBPM 7.74.1.Final (`org.jbpm:jbpm-bpmn2`)** (Optional isolated test fixture verification)
+   - License: Apache License 2.0
+   - Note: Not bundled in the core editor or runtime extension plug-ins.
+
+5. **OMG BPMN 2.0.2 Normative XSD Schemas (`BPMN20.xsd`, `Semantic.xsd`, `BPMNDI.xsd`, `DC.xsd`, `DI.xsd`)**
+   - Source: Object Management Group (https://www.omg.org/spec/BPMN/2.0.2)
+   - Bundled locally in `com.bpmnstudio.core/schemas/` for offline schema validation (NFR-07).

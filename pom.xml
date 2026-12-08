@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.bpmnstudio</groupId>
+    <artifactId>bpmn-studio-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>BPMN Studio for Eclipse</name>
+    <description>Engine-independent BPMN 2.0 graphical modeler and runtime extension framework for Eclipse</description>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <tycho.version>4.0.13</tycho.version>
+        <maven.compiler.release>21</maven.compiler.release>
+        <tycho.scmUrl>scm:git:https://example.org/bpmn-studio-eclipse.git</tycho.scmUrl>
+    </properties>
+
+    <modules>
+        <module>releng/target-platform</module>
+        <module>plugins/com.bpmnstudio.core</module>
+        <module>plugins/com.bpmnstudio.runtime.api</module>
+        <module>plugins/com.bpmnstudio.renderer</module>
+        <module>plugins/com.bpmnstudio.ui</module>
+        <module>plugins/com.bpmnstudio.runtime.jbpm</module>
+        <module>plugins/com.bpmnstudio.runtime.flowable</module>
+        <module>plugins/com.bpmnstudio.runtime.activiti</module>
+        <module>examples/com.bpmnstudio.runtime.sample</module>
+        <module>features/com.bpmnstudio.feature.core</module>
+        <module>features/com.bpmnstudio.feature.jbpm</module>
+        <module>features/com.bpmnstudio.feature.flowable</module>
+        <module>features/com.bpmnstudio.feature.activiti</module>
+        <module>features/com.bpmnstudio.feature.sdk</module>
+        <module>repository</module>
+        <module>tests/com.bpmnstudio.tests</module>
+    </modules>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>tycho-maven-plugin</artifactId>
+                <version>${tycho.version}</version>
+                <extensions>true</extensions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>target-platform-configuration</artifactId>
+                <version>${tycho.version}</version>
+                <configuration>
+                    <target>
+                        <artifact>
+                            <groupId>com.bpmnstudio</groupId>
+                            <artifactId>com.bpmnstudio.target</artifactId>
+                            <version>${project.version}</version>
+                        </artifact>
+                    </target>
+                    <executionEnvironment>JavaSE-21</executionEnvironment>
+                    <environments>
+                        <environment>
+                            <os>win32</os>
+                            <ws>win32</ws>
+                            <arch>x86_64</arch>
+                        </environment>
+                        <environment>
+                            <os>linux</os>
+                            <ws>gtk</ws>
+                            <arch>x86_64</arch>
+                        </environment>
+                        <environment>
+                            <os>macosx</os>
+                            <ws>cocoa</ws>
+                            <arch>aarch64</arch>
+                        </environment>
+                    </environments>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>tycho-compiler-plugin</artifactId>
+                <version>${tycho.version}</version>
+                <configuration>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>tycho-source-plugin</artifactId>
+                <version>${tycho.version}</version>
+                <executions>
+                    <execution>
+                        <id>plugin-source</id>
+                        <goals>
+                            <goal>plugin-source</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.eclipse.tycho</groupId>
+                <artifactId>tycho-p2-plugin</artifactId>
+                <version>${tycho.version}</version>
+                <executions>
+                    <execution>
+                        <id>attach-p2-metadata</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>p2-metadata</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

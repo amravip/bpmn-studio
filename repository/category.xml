@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature id="com.bpmnstudio.feature.core">
+      <category name="bpmnstudio.core"/>
+   </feature>
+   <feature id="com.bpmnstudio.feature.jbpm">
+      <category name="bpmnstudio.runtimes"/>
+   </feature>
+   <feature id="com.bpmnstudio.feature.flowable">
+      <category name="bpmnstudio.runtimes"/>
+   </feature>
+   <feature id="com.bpmnstudio.feature.activiti">
+      <category name="bpmnstudio.runtimes"/>
+   </feature>
+   <feature id="com.bpmnstudio.feature.sdk">
+      <category name="bpmnstudio.sdk"/>
+   </feature>
+
+   <category-def name="bpmnstudio.core" label="BPMN Studio — Core Modeler">
+      <description>Engine-independent OMG BPMN 2.0.2 graphical editor, offline bpmn-js renderer, zero-loss XML preservation, and validation.</description>
+   </category-def>
+   <category-def name="bpmnstudio.runtimes" label="BPMN Studio — Target Runtime Extensions">
+      <description>Independently installable engine-specific BPMN 2.0 runtime profiles (jBPM 7.74.1.Final, Flowable, Activiti).</description>
+   </category-def>
+   <category-def name="bpmnstudio.sdk" label="BPMN Studio — Runtime Extension SDK">
+      <description>Extension point SDK and sample third-party runtime bundle.</description>
+   </category-def>
+</site>

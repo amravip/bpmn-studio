@@ -1,0 +1,17 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: BPMN Studio Core
+Bundle-SymbolicName: com.bpmnstudio.core;singleton:=true
+Bundle-Version: 1.0.0.qualifier
+Bundle-Vendor: BPMN Studio Contributors
+Bundle-License: Apache-2.0;link="https://www.apache.org/licenses/LICENSE
+ -2.0"
+Bundle-RequiredExecutionEnvironment: JavaSE-21
+Automatic-Module-Name: com.bpmnstudio.core
+Require-Bundle: org.eclipse.core.runtime;bundle-version="3.29.0"
+Export-Package: com.bpmnstudio.core.command;version="1.0.0",
+ com.bpmnstudio.core.layout;version="1.0.0",
+ com.bpmnstudio.core.model;version="1.0.0",
+ com.bpmnstudio.core.template;version="1.0.0",
+ com.bpmnstudio.core.validation;version="1.0.0",
+ com.bpmnstudio.core.xml;version="1.0.0"

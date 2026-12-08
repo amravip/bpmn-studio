@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+   <extension point="com.bpmnstudio.runtime.api.targetRuntime">
+      <runtime
+            class="com.bpmnstudio.runtime.activiti.ActivitiTargetRuntime"
+            id="com.bpmnstudio.runtime.activiti"
+            name="Activiti 7.x / 6.x">
+      </runtime>
+   </extension>
+</plugin>
