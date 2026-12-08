@@ -96,6 +96,9 @@ import com.bpmnstudio.runtime.api.RuntimeRegistry;
 import com.bpmnstudio.ui.BpmnImages;
 import com.bpmnstudio.ui.BpmnUiActivator;
 import com.bpmnstudio.ui.markers.BpmnMarkerManager;
+import com.bpmnstudio.ui.java.JavaReferenceValidator;
+import com.bpmnstudio.ui.java.JavaTypeSupport;
+import com.bpmnstudio.ui.java.JavaTypeSupports;
 
 /**
  * Primary multi-page Eclipse editor for {@code .bpmn} and {@code .bpmn2} files (FR-01..FR-07).
@@ -142,6 +145,9 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     /** True after a change that bypasses the command stack (XML source edit, layout generation). */
     private boolean changedOutsideCommandStack;
     private boolean savingInternally;
+    private final JavaTypeSupport javaTypes = JavaTypeSupports.create();
+    private Job javaCheckJob;
+    private int validationGeneration;
     /** Bytes of the file as last read or written by this editor, to ignore events that change nothing. */
     private byte[] lastDiskBytes;
     private boolean syncingSourceText;
@@ -861,6 +867,11 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             return;
         }
         List<ValidationIssue> issues = RuntimeRegistry.getInstance().validateAll(document, activeRuntime);
+        publishIssues(issues);
+        scheduleJavaReferenceCheck(issues);
+    }
+
+    private void publishIssues(List<ValidationIssue> issues) {
         if (renderer != null) {
             renderer.setValidationMarkers(issues);
         }
@@ -876,6 +887,52 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             long warnings = issues.stream().filter(i -> i.severity() == ValidationSeverity.WARNING).count();
             validationSummary.update((int) errors, (int) warnings);
         }
+    }
+
+    /**
+     * Checks delegate and listener classes against the Java build path off the UI thread (type hierarchies can
+     * be slow) and then republishes the issues with the results added, unless the document changed meanwhile.
+     */
+    private void scheduleJavaReferenceCheck(List<ValidationIssue> baseIssues) {
+        if (!(getEditorInput() instanceof IFileEditorInput fileInput) || activeRuntime == null) {
+            return;
+        }
+        if (javaCheckJob != null) {
+            javaCheckJob.cancel();
+        }
+        BpmnDocument checked = document;
+        ITargetRuntime runtime = activeRuntime;
+        int generation = ++validationGeneration;
+        String snapshot;
+        try {
+            snapshot = checked.toXmlString();
+        } catch (IOException e) {
+            return;
+        }
+        Job job = Job.create("Checking Java classes referenced by " + fileInput.getName(), monitor -> {
+            List<ValidationIssue> javaIssues;
+            try {
+                javaIssues = JavaReferenceValidator.check(fileInput.getFile().getProject(), runtime,
+                        BpmnDocument.fromString(snapshot), javaTypes);
+            } catch (IOException e) {
+                return;
+            }
+            if (javaIssues.isEmpty() || monitor.isCanceled()) {
+                return;
+            }
+            Display display = getSite().getShell().getDisplay();
+            display.asyncExec(() -> {
+                if (generation == validationGeneration && checked == document && !display.isDisposed()) {
+                    List<ValidationIssue> all = new ArrayList<>(baseIssues);
+                    all.addAll(javaIssues);
+                    publishIssues(all);
+                }
+            });
+        });
+        job.setSystem(true);
+        job.setPriority(Job.DECORATE);
+        javaCheckJob = job;
+        job.schedule(150);
     }
 
     private void exportSvgAction() {

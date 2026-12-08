@@ -64,6 +64,14 @@ public interface ITargetRuntime {
         return List.of();
     }
 
+    /**
+     * Java classes the document names (delegates, listeners, exception classes) so the IDE can check them
+     * against the project's build path. Must be cheap, never mutate the document and never load classes.
+     */
+    default List<ClassReference> getClassReferences(BpmnDocument document) {
+        return List.of();
+    }
+
     default List<CustomTaskDescriptor> getCustomTasks() {
         return List.of();
     }

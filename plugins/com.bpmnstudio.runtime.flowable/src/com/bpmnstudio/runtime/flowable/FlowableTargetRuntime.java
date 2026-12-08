@@ -9,6 +9,7 @@ import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
 import com.bpmnstudio.runtime.activitifamily.ActivitiDialect;
 import com.bpmnstudio.runtime.activitifamily.ActivitiFamilyRuntime;
+import com.bpmnstudio.runtime.api.ClassReference;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
 import com.bpmnstudio.runtime.api.IQuickFix;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
@@ -68,6 +69,11 @@ public final class FlowableTargetRuntime implements ITargetRuntime {
     @Override
     public List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
         return ActivitiFamilyRuntime.propertySections(document, elementId, ActivitiDialect.FLOWABLE);
+    }
+
+    @Override
+    public List<ClassReference> getClassReferences(BpmnDocument document) {
+        return ActivitiFamilyRuntime.classReferences(document, ActivitiDialect.FLOWABLE);
     }
 
     @Override

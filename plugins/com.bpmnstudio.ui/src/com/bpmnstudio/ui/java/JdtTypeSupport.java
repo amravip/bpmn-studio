@@ -9,6 +9,7 @@ import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IPackageFragmentRoot;
 import org.eclipse.jdt.core.IType;
+import org.eclipse.jdt.core.ITypeHierarchy;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.JavaModelException;
 import org.eclipse.jdt.core.search.IJavaSearchScope;
@@ -128,6 +129,33 @@ final class JdtTypeSupport implements JavaTypeSupport {
             // The class exists; failing to open it in the editor does not undo the creation.
         }
         return created.getFullyQualifiedName('.');
+    }
+
+    @Override
+    public ClassCheck check(IProject project, String fqn, List<String> supertypes) {
+        IJavaProject jp = javaProject(project);
+        if (jp == null || fqn == null || fqn.isBlank()) {
+            return ClassCheck.UNKNOWN;
+        }
+        IType type = findType(jp, fqn.trim().replace('$', '.'));
+        if (type == null) {
+            return ClassCheck.NOT_FOUND;
+        }
+        List<IType> required = supertypes.stream().map(st -> findType(jp, st)).filter(t -> t != null).toList();
+        if (required.isEmpty()) {
+            return ClassCheck.OK; // the engine API is not on the build path; nothing more to check
+        }
+        try {
+            ITypeHierarchy hierarchy = type.newSupertypeHierarchy(null);
+            for (IType st : required) {
+                if (st.equals(type) || hierarchy.contains(st)) {
+                    return ClassCheck.OK;
+                }
+            }
+            return ClassCheck.WRONG_SUPERTYPE;
+        } catch (JavaModelException e) {
+            return ClassCheck.UNKNOWN;
+        }
     }
 
     private static IJavaProject javaProject(IProject project) {

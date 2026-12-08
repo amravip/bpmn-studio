@@ -39,4 +39,24 @@ public interface JavaTypeSupport {
 
     /** True when the type resolves in the project's Java classpath. */
     boolean exists(IProject project, String fqn);
+
+    /** Outcome of checking a class name against a project's build path. */
+    enum ClassCheck {
+        /** Resolves and implements one of the required types (or none were required or resolvable). */
+        OK,
+        /** Not on the build path. */
+        NOT_FOUND,
+        /** Resolves but implements none of the required types. */
+        WRONG_SUPERTYPE,
+        /** Cannot tell: no JDT or no Java project. */
+        UNKNOWN
+    }
+
+    /**
+     * Checks that {@code fqn} resolves in the project's Java classpath and, when any of {@code supertypes}
+     * resolves, that it is a subtype of one of them. Never loads the class.
+     */
+    default ClassCheck check(IProject project, String fqn, List<String> supertypes) {
+        return ClassCheck.UNKNOWN;
+    }
 }

@@ -6,6 +6,7 @@ import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
 import com.bpmnstudio.core.properties.PropertySection;
+import com.bpmnstudio.runtime.api.ClassReference;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
 import com.bpmnstudio.runtime.api.IQuickFix;
 
@@ -24,6 +25,11 @@ public final class ActivitiFamilyRuntime {
             return List.of();
         }
         return new ActivitiFamilySections(document, elementId, d).build();
+    }
+
+    /** Delegate, listener and exception classes named in the document, for build-path checks in the IDE. */
+    public static List<ClassReference> classReferences(BpmnDocument document, ActivitiDialect d) {
+        return document == null ? List.of() : FamilyClassReferences.collect(document, d);
     }
 
     public static List<IBpmnValidator> validators(ActivitiDialect d) {

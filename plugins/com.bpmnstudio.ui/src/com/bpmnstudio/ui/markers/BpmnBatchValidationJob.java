@@ -21,12 +21,17 @@ import com.bpmnstudio.runtime.api.GenericBpmnRuntime;
 import com.bpmnstudio.runtime.api.RuntimeRegistry;
 import com.bpmnstudio.ui.BpmnUiActivator;
 import com.bpmnstudio.ui.editor.BpmnStudioEditor;
+import com.bpmnstudio.ui.java.JavaReferenceValidator;
+import com.bpmnstudio.ui.java.JavaTypeSupport;
+import com.bpmnstudio.ui.java.JavaTypeSupports;
 
 /**
  * Cancellable background Eclipse {@link Job} for project/folder-level BPMN batch validation (FR-06, NFR-02).
  * Runs off the SWT UI thread and NEVER modifies any BPMN file.
  */
 public final class BpmnBatchValidationJob extends Job {
+
+    private static final JavaTypeSupport JAVA_TYPES = JavaTypeSupports.create();
 
     private final List<IResource> roots;
 
@@ -84,7 +89,8 @@ public final class BpmnBatchValidationJob extends Job {
                     doc,
                     new RuntimeRegistry.ResolutionContext(fileOverride, projectSetting, workspaceDefault));
 
-            List<ValidationIssue> issues = registry.validateAll(doc, resolved.runtime());
+            List<ValidationIssue> issues = new ArrayList<>(registry.validateAll(doc, resolved.runtime()));
+            issues.addAll(JavaReferenceValidator.check(file.getProject(), resolved.runtime(), doc, JAVA_TYPES));
             BpmnMarkerManager.updateMarkers(file, issues);
         } catch (Exception ex) {
             try {

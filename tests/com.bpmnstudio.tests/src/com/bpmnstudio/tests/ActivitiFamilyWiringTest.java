@@ -232,6 +232,21 @@ public class ActivitiFamilyWiringTest {
                 "the element's own settings come before listeners");
     }
 
+    @Test
+    void classReferencesListDelegatesAndListenersButNotExpressions() throws IOException {
+        BpmnDocument doc = BpmnDocument.fromString(ACT_FIXTURE);
+        List<com.bpmnstudio.runtime.api.ClassReference> refs = new ActivitiTargetRuntime().getClassReferences(doc);
+        List<String> seen = refs.stream().map(r -> r.elementId() + "=" + r.className() + ":" + r.supertypes())
+                .toList();
+        assertTrue(seen.contains("Service_1=com.acme.OldDelegate:[org.activiti.engine.delegate.JavaDelegate]"),
+                seen.toString());
+        assertTrue(seen.contains("Flow_1=com.acme.Take:[org.activiti.engine.delegate.ExecutionListener]"),
+                seen.toString());
+        assertTrue(refs.stream().noneMatch(r -> r.elementId().equals("Expr_1")), "expressions are not classes");
+        assertTrue(new FlowableTargetRuntime().getClassReferences(doc).isEmpty(),
+                "activiti: attributes are not Flowable references");
+    }
+
     // ================================================================ implementation and expressions
 
     @Test

@@ -1089,7 +1089,7 @@ final class PropertiesPanel {
     }
 
     private ClassTypeActions actionsFor() {
-        return new ClassTypeActions(javaTypes, host.project());
+        return new ClassTypeActions(javaTypes, host.project(), () -> document == null ? null : document.getDom());
     }
 
     /** Element name, or its id when unnamed: the base of suggested class names. */

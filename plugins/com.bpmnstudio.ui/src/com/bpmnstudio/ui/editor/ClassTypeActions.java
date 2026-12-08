@@ -1,10 +1,18 @@
 package com.bpmnstudio.ui.editor;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 import org.eclipse.core.resources.IProject;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.swt.widgets.Shell;
+import org.w3c.dom.Attr;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
 
 import com.bpmnstudio.ui.java.JavaTypeSupport;
 
@@ -17,10 +25,12 @@ final class ClassTypeActions {
 
     private final JavaTypeSupport javaTypes;
     private final IProject project;
+    private final Supplier<Document> document;
 
-    ClassTypeActions(JavaTypeSupport javaTypes, IProject project) {
+    ClassTypeActions(JavaTypeSupport javaTypes, IProject project, Supplier<Document> document) {
         this.javaTypes = javaTypes;
         this.project = project;
+        this.document = document;
     }
 
     boolean canBrowse() {
@@ -51,6 +61,9 @@ final class ClassTypeActions {
     String create(Shell shell, List<String> supertypes, String suggestedName, String current) {
         String simple = simpleName(current);
         String pkg = packageOf(current);
+        if (pkg.isBlank()) {
+            pkg = commonPackage(document.get());
+        }
         return javaTypes.createClass(shell, project, supertypes, simple.isBlank() ? suggestedName : simple,
                 pkg.isBlank() ? null : pkg);
     }
@@ -87,6 +100,41 @@ final class ClassTypeActions {
             stem.append(suffix);
         }
         return stem.toString();
+    }
+
+    /**
+     * The package most used by the classes the diagram already references ({@code class} attributes in any
+     * namespace), so a new delegate lands next to its siblings instead of in the default package. Empty when
+     * there is none.
+     */
+    static String commonPackage(Document doc) {
+        if (doc == null || doc.getDocumentElement() == null) {
+            return "";
+        }
+        Map<String, Integer> counts = new HashMap<>();
+        countPackages(doc.getDocumentElement(), counts);
+        return counts.entrySet().stream()
+                .max(Map.Entry.<String, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getKey).orElse("");
+    }
+
+    private static void countPackages(Element el, Map<String, Integer> counts) {
+        NamedNodeMap attrs = el.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Attr a = (Attr) attrs.item(i);
+            String local = a.getLocalName() != null ? a.getLocalName() : a.getName();
+            if ("class".equals(local)) {
+                String pkg = packageOf(a.getValue());
+                if (pkg.matches("[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*")) {
+                    counts.merge(pkg, 1, Integer::sum);
+                }
+            }
+        }
+        for (Node c = el.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof Element child) {
+                countPackages(child, counts);
+            }
+        }
     }
 
     static String simpleName(String fqn) {
