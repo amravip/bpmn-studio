@@ -23,6 +23,23 @@ final class ActivitiFamilyValidators {
 
     static final String FOREIGN_RULE = "foreignNamespace";
     static final String MISSING_IMPL = "serviceTask.missingImplementation";
+    static final String COMPACT_LOOP_RULE = "multiInstance.compactEndTag";
+
+    /**
+     * Activiti 9.0's MultiInstanceParser reads one event past {@code </multiInstanceLoopCharacteristics>}; when the
+     * activity's end tag follows at once it is consumed, and everything after the activity is silently dropped
+     * (verified against activiti-bpmn-converter 9.0.0; 5.22 and 6.0 and Flowable read the same XML fully).
+     */
+    private static void compactLoopCharacteristics(ActivitiDialect d, Element el, List<ValidationIssue> out) {
+        if (d != ActivitiDialect.ACTIVITI || !"multiInstanceLoopCharacteristics".equals(el.getLocalName())
+                || el.getNextSibling() != null || !(el.getParentNode() instanceof Element activity)) {
+            return;
+        }
+        String owner = activity.getAttribute("id");
+        out.add(ValidationIssue.warning(d.preferredPrefix() + "." + COMPACT_LOOP_RULE, ValidationCategory.RUNTIME,
+                owner, "Activity '" + owner + "' ends right after its multi-instance settings. Activiti 9's parser"
+                        + " then silently drops the rest of the process; a line break before the closing tag avoids it."));
+    }
 
     private static final Pattern FQN = Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$");
     private static final Set<String> EXPRESSION_ATTRS = Set.of("expression", "delegateExpression",
@@ -57,7 +74,10 @@ final class ActivitiFamilyValidators {
                 }
                 case "expressions" -> expressions(d, el, id, out);
                 case "structure" -> structure(d, el, ln, id, out);
-                case "dialect" -> dialect(d, el, id, out);
+                case "dialect" -> {
+                    dialect(d, el, id, out);
+                    compactLoopCharacteristics(d, el, out);
+                }
                 default -> throw new IllegalArgumentException(group);
             }
         }
@@ -169,6 +189,10 @@ final class ActivitiFamilyValidators {
         Element owner = el.getParentNode() != null && el.getParentNode().getParentNode() instanceof Element o
                 ? o : null;
         String ownerLn = owner == null ? "" : owner.getLocalName();
+        // Listeners carry no id of their own: report them on the element they belong to.
+        if (id.isBlank() && owner != null) {
+            id = owner.getAttribute("id");
+        }
         String event = attr(el, "event");
         String type = attr(el, "type");
         boolean hasScript = !kids(el, d, "script").isEmpty();
@@ -187,7 +211,14 @@ final class ActivitiFamilyValidators {
         } else {
             validEvent = "start".equals(event) || "end".equals(event);
         }
-        if (!validEvent) {
+        if (!validEvent && "sequenceFlow".equals(ownerLn) && !"taskListener".equals(ln)) {
+            // Activiti 5 ignores the event of a sequence-flow listener and runs it on every take; Activiti 6+ and
+            // Flowable only run listeners whose event is "take". Files from Activiti 5 systems often say "start".
+            out.add(ValidationIssue.warning(d.preferredPrefix() + ".listener.sequenceFlowEvent",
+                    ValidationCategory.RUNTIME, id, "Listener on sequence flow '" + id + "' has event '" + event
+                            + "'. Activiti 5 runs it whenever the flow is taken, but Activiti 6+ and Flowable run"
+                            + " sequence-flow listeners only for event 'take', so it never runs there. Use 'take'."));
+        } else if (!validEvent) {
             out.add(ValidationIssue.error(d.preferredPrefix() + ".listener.invalidEvent", ValidationCategory.RUNTIME,
                     id, "Listener event '" + event + "' is not valid for " + ownerLn + " '" + id + "'."));
         }

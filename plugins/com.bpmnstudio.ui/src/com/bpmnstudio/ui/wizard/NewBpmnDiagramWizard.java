@@ -287,8 +287,7 @@ public final class NewBpmnDiagramWizard extends Wizard implements INewWizard {
             } else if (processIdText.getText().trim().isEmpty()) {
                 error = "Enter a process ID.";
             } else if (!NCNAME.matcher(processIdText.getText().trim()).matches()) {
-                error = "Process ID must start with a letter or underscore and contain only letters, digits,"
-                        + " '_', '-' and '.'.";
+                error = "Process ID must start with a letter or '_' and use only letters, digits, '_', '-' or '.'.";
             }
             setErrorMessage(error);
             setPageComplete(error == null);

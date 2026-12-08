@@ -69,7 +69,12 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
         }
         Map<String, String> namespaces = document.getNamespaceDeclarations();
         if (namespaces.containsValue(NS_DROOLS)) {
-            return new RuntimeDetectionResult(95, "Found jBPM/Drools namespace: " + NS_DROOLS);
+            // The Eclipse BPMN2 Modeler declares this namespace in every file it saves (also for Activiti
+            // processes) and adds designer metadata in it, so only settings jBPM executes count as strong evidence.
+            if (usesJbpmExecutionSettings(document.getDom().getDocumentElement())) {
+                return new RuntimeDetectionResult(95, "Found jBPM/Drools settings in namespace " + NS_DROOLS);
+            }
+            return new RuntimeDetectionResult(60, "jBPM/Drools namespace declared, but no jBPM process settings used");
         }
         String exporter = document.getExporter();
         if (exporter != null && exporter.toLowerCase().contains("jbpm")) {
@@ -79,6 +84,29 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
             return new RuntimeDetectionResult(70, "Found BPSim namespace commonly used with jBPM");
         }
         return RuntimeDetectionResult.NONE;
+    }
+
+    private static final Set<String> JBPM_EXECUTION_NAMES = Set.of("packageName", "version", "taskName", "adHoc",
+            "ruleFlowGroup", "onEntry-script", "onExit-script", "import", "global", "independent", "waitForCompletion");
+
+    /** True when an attribute or element in the Drools namespace is one jBPM executes (not designer metadata). */
+    private static boolean usesJbpmExecutionSettings(org.w3c.dom.Element el) {
+        if (NS_DROOLS.equals(el.getNamespaceURI()) && JBPM_EXECUTION_NAMES.contains(el.getLocalName())) {
+            return true;
+        }
+        org.w3c.dom.NamedNodeMap attrs = el.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            org.w3c.dom.Node a = attrs.item(i);
+            if (NS_DROOLS.equals(a.getNamespaceURI()) && JBPM_EXECUTION_NAMES.contains(a.getLocalName())) {
+                return true;
+            }
+        }
+        for (org.w3c.dom.Node c = el.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof org.w3c.dom.Element child && usesJbpmExecutionSettings(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

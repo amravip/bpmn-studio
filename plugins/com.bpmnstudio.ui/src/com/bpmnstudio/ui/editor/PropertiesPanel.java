@@ -889,8 +889,29 @@ final class PropertiesPanel {
         for (Column column : listed) {
             TableColumn tc = new TableColumn(table, SWT.NONE);
             tc.setText(column.header());
-            columnLayout.setColumnData(tc, new ColumnWeightData(1, 40, true));
+            // Class names and expressions are the long values: give them the room.
+            int weight = column.kind() == ColumnKind.CLASS || column.kind() == ColumnKind.EXPRESSION ? 2 : 1;
+            columnLayout.setColumnData(tc, new ColumnWeightData(weight, 40, true));
         }
+        // Cells may be shortened (class names show their simple name): the tooltip gives the full value.
+        table.addListener(SWT.MouseHover, e -> {
+            String tip = null;
+            TableItem item = table.getItem(new Point(e.x, e.y));
+            if (item != null) {
+                int rowIndex = table.indexOf(item);
+                for (int c = 0; c < listed.size(); c++) {
+                    if (item.getBounds(c).contains(e.x, e.y)) {
+                        List<Row> rows = fieldAt(index, PropertyField.TableField.class).rows().get();
+                        String full = rowIndex < rows.size() ? rows.get(rowIndex).get(listed.get(c).key()) : null;
+                        tip = full == null || full.isBlank() || full.equals(item.getText(c)) ? null : full;
+                        break;
+                    }
+                }
+            }
+            if (!java.util.Objects.equals(tip, table.getToolTipText())) {
+                table.setToolTipText(tip);
+            }
+        });
 
         Composite bar = toolkit.createComposite(area);
         GridLayout barLayout = new GridLayout(1, false);
@@ -1085,6 +1106,11 @@ final class PropertiesPanel {
                 }
             }
         }
+        if (column.kind() == ColumnKind.CLASS && value != null && !value.contains("${") && !value.contains("#{")) {
+            // Classes in one diagram usually share a package: the simple (nested) name tells rows apart.
+            String simple = value.trim().substring(value.trim().lastIndexOf('.') + 1);
+            return simple.replace('$', '.');
+        }
         return value;
     }
 
@@ -1238,7 +1264,10 @@ final class PropertiesPanel {
             listed |= option.value().equals(current);
         }
         if (!listed) {
-            entries.add(new RefEntry(current, current + " (not defined in this file)"));
+            // A called process normally lives in another file, so its id is shown as is; for messages, signals
+            // and the like an id missing from this file is a dangling reference and says so.
+            entries.add(new RefEntry(current, f.kind() == ReferenceKind.PROCESS ? current
+                    : current + " (not defined in this file)"));
         }
         return entries;
     }

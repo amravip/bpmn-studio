@@ -50,6 +50,26 @@ public class RuntimeFrameworkAndProfilesTest {
                 """;
         BpmnDocument doc = BpmnDocument.fromString(jbpmXml);
 
+        // 0. Activiti processes saved by the Eclipse BPMN2 Modeler declare the Drools namespace and keep designer
+        //    metadata in it; the Activiti wiring decides, not the declaration.
+        BpmnDocument modelerActiviti = BpmnDocument.fromString("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                                   xmlns:activiti="http://activiti.org/bpmn" xmlns:tns="http://www.jboss.org/drools"
+                                   xmlns="http://www.jboss.org/drools" id="Def_M" exporter="org.eclipse.bpmn2.modeler.core"
+                                   targetNamespace="http://www.jboss.org/drools">
+                  <bpmn2:process id="P_M" isExecutable="true">
+                    <bpmn2:serviceTask id="S_1" activiti:expression="${svc.run()}">
+                      <bpmn2:extensionElements><tns:metaData name="elementname"><tns:metaValue>S</tns:metaValue></tns:metaData>
+                      </bpmn2:extensionElements>
+                    </bpmn2:serviceTask>
+                    <bpmn2:sequenceFlow id="F_1" tns:priority="1" sourceRef="S_1" targetRef="S_1"/>
+                  </bpmn2:process>
+                </bpmn2:definitions>
+                """);
+        assertEquals("com.bpmnstudio.runtime.activiti",
+                registry.resolve(modelerActiviti, RuntimeRegistry.ResolutionContext.EMPTY).runtime().getId());
+
         // 1. Auto-detect jBPM when no explicit setting
         RuntimeRegistry.ResolutionResult auto = registry.resolve(doc, RuntimeRegistry.ResolutionContext.EMPTY);
         assertEquals(JbpmTargetRuntime.ID, auto.runtime().getId());

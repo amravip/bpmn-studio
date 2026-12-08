@@ -171,7 +171,7 @@ public class ActivitiFamilyWiringTest {
         List<String> flow = sections(rt, doc, "Flow_1").stream().map(PropertySection::id).toList();
         assertEquals(List.of("activiti.listeners"), flow);
         assertTrue(sections(rt, doc, "Call_1").stream().map(PropertySection::id).toList()
-                .containsAll(List.of("activiti.callActivity", "activiti.callIn", "activiti.callOut")));
+                .containsAll(List.of("activiti.callInstance", "activiti.callIn", "activiti.callOut")));
         assertTrue(sections(rt, doc, "Start_1").stream().map(PropertySection::id).toList()
                 .contains("activiti.startEvent"));
         assertTrue(sections(rt, doc, "Process_1").stream().map(PropertySection::id).toList()
@@ -555,9 +555,20 @@ public class ActivitiFamilyWiringTest {
 
     @Test
     void listenerRulesCheckImplementationAndEvent() throws IOException {
-        String badEvent = ACT_FIXTURE.replace("event=\"take\" class=\"com.acme.Take\"", "event=\"create\" class=\"com.acme.Take\"");
-        assertTrue(hasRule(run(validators(new ActivitiTargetRuntime()), BpmnDocument.fromString(badEvent)),
-                "activiti.listener.invalidEvent", ValidationSeverity.ERROR));
+        // Activiti 5 files often put event="start" on sequence-flow listeners: Activiti 5 runs them on take anyway,
+        // Activiti 6+ never does. A warning on the owning flow, not an error without an element.
+        String startOnFlow = ACT_FIXTURE.replace("event=\"take\" class=\"com.acme.Take\"", "event=\"start\" class=\"com.acme.Take\"");
+        List<ValidationIssue> flowIssues = run(validators(new ActivitiTargetRuntime()), BpmnDocument.fromString(startOnFlow));
+        assertTrue(flowIssues.stream().anyMatch(i -> i.ruleId().equals("activiti.listener.sequenceFlowEvent")
+                && i.severity() == ValidationSeverity.WARNING && "Flow_1".equals(i.elementId())), flowIssues.toString());
+        assertFalse(hasRule(flowIssues, "activiti.listener.invalidEvent", ValidationSeverity.ERROR));
+        String badEvent = ACT_FIXTURE.replace("<bpmn2:callActivity id=\"Call_1\" name=\"Sub\" calledElement=\"Sub_1\"/>",
+                "<bpmn2:callActivity id=\"Call_1\" name=\"Sub\" calledElement=\"Sub_1\"><bpmn2:extensionElements>"
+                        + "<act:executionListener event=\"take\" class=\"com.acme.Take\"/></bpmn2:extensionElements>"
+                        + "</bpmn2:callActivity>");
+        List<ValidationIssue> taskIssues = run(validators(new ActivitiTargetRuntime()), BpmnDocument.fromString(badEvent));
+        assertTrue(taskIssues.stream().anyMatch(i -> i.ruleId().equals("activiti.listener.invalidEvent")
+                && i.severity() == ValidationSeverity.ERROR && "Call_1".equals(i.elementId())), taskIssues.toString());
         String noImpl = ACT_FIXTURE.replace("event=\"take\" class=\"com.acme.Take\"", "event=\"take\"");
         assertTrue(hasRule(run(validators(new ActivitiTargetRuntime()), BpmnDocument.fromString(noImpl)),
                 "activiti.listener.missingImplementation", ValidationSeverity.ERROR));
@@ -617,6 +628,39 @@ public class ActivitiFamilyWiringTest {
         assertEquals(before, canon(doc));
         stack.redo();
         assertEquals(after, canon(doc));
+    }
+
+    @Test
+    void compactMultiInstanceEndTagWarnsOnActivitiAndTheFixAddsALineBreak() throws IOException {
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                    xmlns:activiti="http://activiti.org/bpmn" id="D" targetNamespace="t">
+                  <bpmn2:process id="P" isExecutable="true">
+                    <bpmn2:userTask id="Multi_1" activiti:assignee="x"><bpmn2:multiInstanceLoopCharacteristics isSequential="false"/></bpmn2:userTask>
+                    <bpmn2:userTask id="Ok_1"><bpmn2:multiInstanceLoopCharacteristics isSequential="true"/>
+                    </bpmn2:userTask>
+                  </bpmn2:process>
+                </bpmn2:definitions>
+                """;
+        BpmnDocument doc = BpmnDocument.fromString(xml);
+        ActivitiTargetRuntime rt = new ActivitiTargetRuntime();
+        List<ValidationIssue> issues = run(rt.getValidators(), doc);
+        List<ValidationIssue> compact = issues.stream()
+                .filter(i -> i.ruleId().equals("activiti.multiInstance.compactEndTag")).toList();
+        assertEquals(1, compact.size(), issues.toString());
+        assertEquals("Multi_1", compact.get(0).elementId());
+        assertTrue(run(new FlowableTargetRuntime().getValidators(), doc).stream()
+                .noneMatch(i -> i.ruleId().endsWith("compactEndTag")), "Flowable parses compact XML fully");
+
+        CommandStack stack = new CommandStack();
+        String before = canon(doc);
+        exec(doc, stack, rt.getQuickFixes(compact.get(0)).get(0).createCommand(doc, compact.get(0)));
+        assertTrue(run(rt.getValidators(), doc).stream().noneMatch(i -> i.ruleId().endsWith("compactEndTag")));
+        assertTrue(new String(doc.toBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                .contains("isSequential=\"false\"/>\n    </bpmn2:userTask>"));
+        stack.undo();
+        assertEquals(before, canon(doc));
     }
 
     @Test

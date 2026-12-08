@@ -58,11 +58,28 @@ public final class BpmnTemplates {
                 ? "http://bpmn.io/schema/bpmn"
                 : XmlSecurity.escapeHtml(targetNamespace);
 
-        return switch (type) {
+        String xml = switch (type) {
             case EMPTY_PROCESS -> emptyProcess(safeId, safeName, executable, ns);
             case COLLABORATION_POOLS -> collaborationTemplate(safeId, safeName, executable, ns);
             case SIMPLE_WORKFLOW -> simpleWorkflow(safeId, safeName, executable, ns);
         };
+        return xml.replace("exporterVersion=\"1.0.0\"", "exporterVersion=\"" + exporterVersion() + "\"");
+    }
+
+    /** major.minor.micro of the installed BPMN Studio core bundle; the build's version outside OSGi. */
+    static String exporterVersion() {
+        try {
+            org.osgi.framework.Bundle bundle = org.osgi.framework.FrameworkUtil.getBundle(BpmnTemplates.class);
+            if (bundle != null) {
+                org.osgi.framework.Version v = bundle.getVersion();
+                return v.getMajor() + "." + v.getMinor() + "." + v.getMicro();
+            }
+        } catch (LinkageError | RuntimeException notInOsgi) {
+            // plain class path (command line validator): fall through
+        }
+        String impl = BpmnTemplates.class.getPackage() == null ? null
+                : BpmnTemplates.class.getPackage().getImplementationVersion();
+        return impl != null && !impl.isBlank() ? impl : "1.1.0";
     }
 
     private static String emptyProcess(String id, String name, boolean executable, String ns) {

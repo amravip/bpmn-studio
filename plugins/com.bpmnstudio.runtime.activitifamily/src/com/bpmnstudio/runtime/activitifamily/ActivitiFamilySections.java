@@ -906,7 +906,7 @@ final class ActivitiFamilySections {
                     false, "Set complete asynchronously"));
         }
         return List.of(
-                sec("callActivity", "Call activity", f.toArray(PropertyField[]::new)),
+                sec("callInstance", "Called instance", f.toArray(PropertyField[]::new)),
                 sec("callIn", "Input mappings", mappingTable("in", "Variables passed into the called process.")),
                 sec("callOut", "Output mappings", mappingTable("out",
                         "Variables copied back from the called process.")));

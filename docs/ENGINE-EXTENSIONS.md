@@ -120,6 +120,22 @@ BPMN Studio 1.1 edits the attributes and nested elements marked *yes* above thro
 (sections built by `com.bpmnstudio.runtime.activitifamily`). Each edit is one undoable command, and the
 Activiti and Flowable runtimes share the same editor, validators and quick fixes.
 
+## Verified with the engines' own parsers
+
+`tests/com.bpmnstudio.engine.compat` edits a diagram through the properties panel's commands, saves it, and
+parses the result with each engine's `BpmnXMLConverter`. It runs against Activiti 5.22.0, 6.0.0 and 9.0.0, and
+Flowable 6.0.0 and 8.0.0. Every attribute and nested element marked *yes* above reads back with the expected
+value. Features a release does not have are skipped by name. Findings:
+- **Timer end date:** all five releases read `endDate` from `timeCycle`, where BPMN Studio writes it.
+- **Error references:** boundary events keep the `errorRef` id. The engines map it to the `<error>` element's
+  `errorCode` through `BpmnModel.getErrors()`.
+- **Activiti 9.0 parser bug:** a multi-instance activity whose `</...LoopCharacteristics>` is directly followed
+  by the activity's end tag makes the parser drop the rest of the process, silently. BPMN Studio warns
+  (`activiti.multiInstance.compactEndTag`) and offers a one-click fix that adds a line break.
+- **Sequence-flow listeners:** Activiti 5 runs them on every take, whatever their `event`. Activiti 6+ and
+  Flowable run only `event="take"`. Files from Activiti 5 often say `start`, so BPMN Studio warns rather than
+  failing them.
+
 Still not covered (XML Source tab only):
 - custom identity links (`<customResource>` with `resourceAssignmentExpression`);
 - variable aggregation (`<variableAggregation>`, Flowable);

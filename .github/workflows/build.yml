@@ -44,6 +44,14 @@ jobs:
       - name: Run isolated jBPM 7.74.1.Final engine execution tests
         run: ./mvnw -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
 
+      - name: Run Activiti and Flowable converter compatibility tests (Activiti 5.22.0, Flowable 6.0.0)
+        shell: bash
+        run: ./mvnw -B -ntp -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=5.22.0 -Dflowable.version=6.0.0
+
+      - name: Run Activiti and Flowable converter compatibility tests (Activiti 6.0.0, Flowable 6.0.0)
+        shell: bash
+        run: ./mvnw -B -ntp -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=6.0.0 -Dflowable.version=6.0.0
+
       - name: Build and test the CLI validator, then smoke-run the shaded jar
         shell: bash
         run: |
@@ -51,6 +59,18 @@ jobs:
           JAR=$(ls tools/bpmn-studio-cli/target/bpmn-studio-cli-*.jar)
           java -jar "$JAR" validate examples/diagrams/order-approval.bpmn
           java -jar "$JAR" validate examples/diagrams/jbpm-order-approval.bpmn2
+
+      # Activiti 9.0.0 is compiled for Java 25 and cannot be loaded by a Java 21 runtime. setup-java switches
+      # JAVA_HOME for every later step, so this stays after all steps that must run on the matrix JDK.
+      - name: Set up JDK 25 for the latest Activiti converter
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: "Run Activiti and Flowable converter compatibility tests (latest Activiti 9.0.0, Flowable 8.0.0)"
+        shell: bash
+        run: ./mvnw -B -ntp -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=9.0.0 -Dflowable.version=8.0.0
 
       - name: Upload p2 repository, checksum, and SBOM artifacts
         if: matrix.os == 'windows-latest' && matrix.java == '21'

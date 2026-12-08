@@ -20,6 +20,13 @@ npm --prefix plugins/com.bpmnstudio.renderer/frontend run build
 #    depends on com.bpmnstudio.core 1.1.0-SNAPSHOT from the local repo, so run step 2 first)
 .\mvnw.cmd -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
 
+# 3b. Isolated plain-Maven Activiti and Flowable converter compatibility tests (NOT in the reactor; run step 2 first).
+#     BPMN saved by the Activiti/Flowable editing is parsed by the real engine BpmnXMLConverter. Run each pair:
+.\mvnw.cmd -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=5.22.0 -Dflowable.version=6.0.0
+.\mvnw.cmd -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=6.0.0 -Dflowable.version=6.0.0
+#     Latest (defaults 9.0.0 / 8.0.0): Activiti 9.0.0 is compiled for Java 25, so run it with a JDK 25 JAVA_HOME.
+.\mvnw.cmd -f tests/com.bpmnstudio.engine.compat/pom.xml test
+
 # 4. Headless CI validator (tools/bpmn-studio-cli, plain Maven, NOT in the reactor; run step 2 first).
 #    Unit tests, then shade into bpmn-studio-cli-<ver>.jar and run the IT against that jar.
 .\mvnw.cmd -f tools/bpmn-studio-cli/pom.xml clean verify

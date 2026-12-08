@@ -37,10 +37,55 @@ public final class ActivitiFamilyRuntime {
     }
 
     public static List<IQuickFix> quickFixes(ValidationIssue issue, ActivitiDialect d) {
-        if (issue == null || !(d.preferredPrefix() + "." + ActivitiFamilyValidators.FOREIGN_RULE).equals(issue.ruleId())) {
+        if (issue == null) {
+            return List.of();
+        }
+        if ((d.preferredPrefix() + "." + ActivitiFamilyValidators.COMPACT_LOOP_RULE).equals(issue.ruleId())) {
+            return List.of(new LineBreakAfterLoopFix());
+        }
+        if (!(d.preferredPrefix() + "." + ActivitiFamilyValidators.FOREIGN_RULE).equals(issue.ruleId())) {
             return List.of();
         }
         return List.of(new NamespaceConversionFix(d.other(), d));
+    }
+
+    /** Puts a line break (with the activity's indentation) between the loop settings and the closing tag. */
+    private static final class LineBreakAfterLoopFix implements IQuickFix {
+        @Override
+        public String getId() {
+            return "activiti.lineBreakAfterLoopCharacteristics";
+        }
+
+        @Override
+        public String getLabel() {
+            return "Add a line break before the closing tag";
+        }
+
+        @Override
+        public String getPreviewDescription() {
+            return "Inserts a line break after </multiInstanceLoopCharacteristics> so that Activiti 9 reads the"
+                    + " rest of the process. The process itself does not change.";
+        }
+
+        @Override
+        public com.bpmnstudio.core.command.ICommand createCommand(BpmnDocument document, ValidationIssue issue) {
+            String id = issue.elementId();
+            return new com.bpmnstudio.core.properties.DocumentEditCommand(document, getLabel(), defs -> {
+                org.w3c.dom.Element activity = id == null ? null : document.findElementById(id);
+                if (activity == null) {
+                    return;
+                }
+                org.w3c.dom.Node last = activity.getLastChild();
+                if (last instanceof org.w3c.dom.Element loop
+                        && "multiInstanceLoopCharacteristics".equals(loop.getLocalName())) {
+                    String indent = "";
+                    if (activity.getPreviousSibling() instanceof org.w3c.dom.Text ws && ws.getData().isBlank()) {
+                        indent = ws.getData().substring(ws.getData().lastIndexOf('\n') + 1);
+                    }
+                    activity.appendChild(activity.getOwnerDocument().createTextNode("\n" + indent));
+                }
+            });
+        }
     }
 
     /** Built-in task types offered in the palette: mail and shell for both, HTTP and external worker for Flowable. */

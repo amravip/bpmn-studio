@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.bpmnstudio</groupId>
+    <artifactId>com.bpmnstudio.engine.compat</artifactId>
+    <version>1.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>BPMN Studio Activiti and Flowable Converter Compatibility Tests</name>
+    <description>
+        Non-OSGi isolated test module. BPMN XML produced by BPMN Studio's Activiti and Flowable editing
+        (property sections on the real command stack) is parsed by the real engine BpmnXMLConverter of an
+        old and the latest release of each engine. Run once per version pair, for example:
+        mvnw -f tests/com.bpmnstudio.engine.compat/pom.xml test -Dactiviti.version=5.22.0 -Dflowable.version=6.0.0
+        The defaults are the latest Activiti and Flowable converters.
+    </description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Engine converter versions under test; override with -Dactiviti.version=... -Dflowable.version=... -->
+        <activiti.version>9.0.0</activiti.version>
+        <flowable.version>8.0.0</flowable.version>
+        <!-- Version of the BPMN Studio bundles under test (installed into ~/.m2 by the root build) -->
+        <bpmnstudio.version>1.1.0-SNAPSHOT</bpmnstudio.version>
+        <junit.version>5.11.4</junit.version>
+        <equinox.common.version>3.19.200</equinox.common.version>
+        <equinox.registry.version>3.12.700</equinox.registry.version>
+        <equinox.osgi.version>3.24.300</equinox.osgi.version>
+    </properties>
+
+    <repositories>
+        <!-- Activiti 9.x is published by Alfresco, not Maven Central -->
+        <repository>
+            <id>alfresco-activiti</id>
+            <url>https://artifacts.alfresco.com/nexus/content/repositories/activiti-releases/</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.bpmnstudio</groupId>
+            <artifactId>com.bpmnstudio.core</artifactId>
+            <version>${bpmnstudio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bpmnstudio</groupId>
+            <artifactId>com.bpmnstudio.runtime.api</artifactId>
+            <version>${bpmnstudio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bpmnstudio</groupId>
+            <artifactId>com.bpmnstudio.runtime.activitifamily</artifactId>
+            <version>${bpmnstudio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bpmnstudio</groupId>
+            <artifactId>com.bpmnstudio.runtime.activiti</artifactId>
+            <version>${bpmnstudio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bpmnstudio</groupId>
+            <artifactId>com.bpmnstudio.runtime.flowable</artifactId>
+            <version>${bpmnstudio.version}</version>
+        </dependency>
+        <!-- Eclipse jars needed outside OSGi (Platform.getLog, extension registry types) -->
+        <dependency>
+            <groupId>org.eclipse.platform</groupId>
+            <artifactId>org.eclipse.equinox.common</artifactId>
+            <version>${equinox.common.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.platform</groupId>
+            <artifactId>org.eclipse.equinox.registry</artifactId>
+            <version>${equinox.registry.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.platform</groupId>
+            <artifactId>org.eclipse.osgi</artifactId>
+            <version>${equinox.osgi.version}</version>
+        </dependency>
+
+        <!-- Engine converters under test. Activiti and Flowable use different packages, so both can be on the classpath -->
+        <dependency>
+            <groupId>org.activiti</groupId>
+            <artifactId>activiti-bpmn-converter</artifactId>
+            <version>${activiti.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flowable</groupId>
+            <artifactId>flowable-bpmn-converter</artifactId>
+            <version>${flowable.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <release>21</release>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+                <configuration>
+                    <!-- Read by the tests to pick version-gated expectations; never silently pass an unsupported feature -->
+                    <systemPropertyVariables>
+                        <activiti.version>${activiti.version}</activiti.version>
+                        <flowable.version>${flowable.version}</flowable.version>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
