@@ -214,6 +214,24 @@ public class ActivitiFamilyWiringTest {
         assertFalse(after.matches("(?s).*<bpmn2:boundaryEvent[^>]*errorVariableName.*"), after);
     }
 
+    @Test
+    void expressionTasksOfferNoFieldInjectionOrErrorMapping() throws IOException {
+        BpmnDocument doc = BpmnDocument.fromString(ACT_FIXTURE);
+        List<String> ids = sections(new ActivitiTargetRuntime(), doc, "Expr_1").stream().map(PropertySection::id)
+                .toList();
+        assertTrue(ids.contains("activiti.implementation"), ids.toString());
+        assertFalse(ids.contains("activiti.fields"), ids.toString());
+        assertFalse(ids.contains("activiti.errorMapping"), ids.toString());
+        List<String> classIds = sections(new ActivitiTargetRuntime(), doc, "Service_1").stream()
+                .map(PropertySection::id).toList();
+        assertTrue(classIds.contains("activiti.fields") && classIds.contains("activiti.errorMapping"),
+                classIds.toString());
+        List<String> order = classIds.stream().filter(i -> i.endsWith(".implementation") || i.endsWith(".listeners"))
+                .toList();
+        assertEquals(List.of("activiti.implementation", "activiti.listeners"), order,
+                "the element's own settings come before listeners");
+    }
+
     // ================================================================ implementation and expressions
 
     @Test

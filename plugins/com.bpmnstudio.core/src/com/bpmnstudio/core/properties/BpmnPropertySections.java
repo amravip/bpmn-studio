@@ -446,7 +446,7 @@ public final class BpmnPropertySections {
 
         List<PropertyField> task = new ArrayList<>();
         if (List.of("serviceTask", "sendTask", "receiveTask", "userTask", "businessRuleTask").contains(ln)) {
-            task.add(textAttrField(doc, "Implementation", "Implementation reference, e.g. a class or service name.",
+            task.add(textAttrField(doc, "BPMN implementation", "Standard BPMN implementation attribute, e.g. ##WebService. Engines such as Activiti and Flowable use their own implementation settings instead.",
                     false, id, "implementation"));
         }
         if ("sendTask".equals(ln) || "receiveTask".equals(ln)) {

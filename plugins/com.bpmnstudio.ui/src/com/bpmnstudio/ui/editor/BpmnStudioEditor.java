@@ -388,7 +388,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
 
         propertiesPanel = new PropertiesPanel(sash, images, propertyHost);
-        sash.setWeights(75, 25);
+        sash.setWeights(66, 34);
         refreshPropertiesPanel(null);
 
         int idx = addPage(root);

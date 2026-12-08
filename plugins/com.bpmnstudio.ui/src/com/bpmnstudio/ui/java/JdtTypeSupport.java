@@ -42,6 +42,10 @@ final class JdtTypeSupport implements JavaTypeSupport {
         try {
             var dialog = JavaUI.createTypeDialog(shell, new ProgressMonitorDialog(shell), scope,
                     IJavaElementSearchConstants.CONSIDER_CLASSES, false, initial == null ? "" : initial);
+            dialog.setTitle(supertypes.isEmpty() ? "Select Class"
+                    : "Select " + simpleName(supertypes.get(0)) + " Class");
+            dialog.setMessage(supertypes.isEmpty() ? "Choose a class:"
+                    : "Choose a class implementing " + supertypes.get(0) + ":");
             if (dialog.open() != Window.OK) {
                 return null;
             }
@@ -180,5 +184,9 @@ final class JdtTypeSupport implements JavaTypeSupport {
             return null;
         }
         return null;
+    }
+
+    private static String simpleName(String fqn) {
+        return fqn.substring(fqn.lastIndexOf('.') + 1);
     }
 }

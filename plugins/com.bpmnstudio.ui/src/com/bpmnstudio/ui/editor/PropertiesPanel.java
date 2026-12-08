@@ -148,6 +148,8 @@ final class PropertiesPanel {
     private final List<PropertyField> boundFields = new ArrayList<>();
     /** Re-reads the model into one control. Run after every in-place update. */
     private final List<Runnable> syncers = new ArrayList<>();
+    /** Title of the section whose fields are being bound, or {@code null}. */
+    private String currentSectionTitle;
 
     PropertiesPanel(Composite parent, ResourceManager images, Host host) {
         this.host = host;
@@ -363,9 +365,11 @@ final class PropertiesPanel {
             buildGeneralSection(m, labelWidth);
             for (PropertySection section : m.sections()) {
                 Composite client = createSection(section.id(), sectionTitle(section), defaultExpanded(section));
+                currentSectionTitle = section.title();
                 for (PropertyField field : section.fields()) {
                     bindField(client, field, m, labelWidth);
                 }
+                currentSectionTitle = null;
             }
             if (!m.descriptors().isEmpty()) {
                 Composite client = createSection(RUNTIME, m.runtimeName(), true);
@@ -856,11 +860,15 @@ final class PropertiesPanel {
      */
     private void bindTableField(Composite parent, int index, PropertyField.TableField f, String targetId,
                                 boolean editable) {
-        Label label = toolkit.createLabel(parent, f.label());
-        label.setToolTipText(f.tooltip());
-        label.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        // A table that is the only content of a section titled like the table needs no second heading.
+        if (!f.label().equals(currentSectionTitle)) {
+            Label label = toolkit.createLabel(parent, f.label());
+            label.setToolTipText(f.tooltip());
+            label.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        }
 
         Composite area = toolkit.createComposite(parent);
+        area.setToolTipText(f.tooltip());
         GridLayout areaLayout = new GridLayout(2, false);
         areaLayout.marginWidth = 0;
         areaLayout.marginHeight = 0;
@@ -881,7 +889,7 @@ final class PropertiesPanel {
         for (Column column : listed) {
             TableColumn tc = new TableColumn(table, SWT.NONE);
             tc.setText(column.header());
-            columnLayout.setColumnData(tc, new ColumnWeightData(1, 80, true));
+            columnLayout.setColumnData(tc, new ColumnWeightData(1, 40, true));
         }
 
         Composite bar = toolkit.createComposite(area);

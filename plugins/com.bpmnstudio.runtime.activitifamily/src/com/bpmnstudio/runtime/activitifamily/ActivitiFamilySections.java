@@ -117,7 +117,7 @@ final class ActivitiFamilySections {
         }
         String ln = el.getLocalName();
         if ("process".equals(ln)) {
-            out.add(sec("process", "Process",
+            out.add(sec("process", "Process starters",
                     text(SELF, "Candidate starter users", "Users allowed to start the process.",
                             "candidateStarterUsers", true, false, "Set candidate starter users"),
                     text(SELF, "Candidate starter groups", "Groups allowed to start the process.",
@@ -133,7 +133,6 @@ final class ActivitiFamilySections {
         if (!FLOW_NODE_LIKE.contains(ln)) {
             return out;
         }
-        out.add(listenerSection(false));
         if ("startEvent".equals(ln)) {
             out.add(sec("startEvent", "Start event",
                     text(SELF, "Initiator variable", "Variable that receives the user who started the process.",
@@ -141,16 +140,12 @@ final class ActivitiFamilySections {
                     text(SELF, "Form key", "Key of the start form.", "formKey", true, false, "Set form key")));
             out.add(formPropertySection());
         }
-        if (ACTIVITY_LIKE.contains(ln) || EVENT_LIKE.contains(ln)) {
-            out.add(asyncSection());
-        }
         if (SERVICE_LIKE.contains(ln)) {
             out.addAll(implementationSections(el));
         }
         if ("userTask".equals(ln)) {
             out.add(userTaskSection());
             out.add(formPropertySection());
-            out.add(listenerSection(true));
         }
         if ("scriptTask".equals(ln)) {
             out.add(sec("scriptTask", "Script task",
@@ -194,6 +189,14 @@ final class ActivitiFamilySections {
                     bool(errorDef, "Error variable transient", "Do not persist the error variable.",
                             "errorVariableTransient", true, false, "Set error variable transient")));
         }
+        // Behaviour that applies to every node comes after the element's own settings: async, then listeners.
+        if (ACTIVITY_LIKE.contains(ln) || EVENT_LIKE.contains(ln)) {
+            out.add(asyncSection());
+        }
+        if ("userTask".equals(ln)) {
+            out.add(listenerSection(true));
+        }
+        out.add(listenerSection(false));
         return List.copyOf(out);
     }
 
@@ -260,8 +263,14 @@ final class ActivitiFamilySections {
         if (!builtinFields(type, d).isEmpty()) {
             out.add(builtinSection(type));
         }
-        out.add(fieldSection(type));
-        if ("serviceTask".equals(el.getLocalName())) {
+        // Engines inject fields into delegates (class, delegate expression, built-in types), not into expressions,
+        // and map exceptions only for Java delegates. Existing entries are always shown so nothing is hidden.
+        boolean delegate = type.isBlank() || "class".equals(type) || "delegateExpression".equals(type);
+        if (!"expression".equals(type) || !extChildren(el, d, "field").isEmpty()) {
+            out.add(fieldSection(type));
+        }
+        if ("serviceTask".equals(el.getLocalName())
+                && (delegate || !extChildren(el, d, "mapException").isEmpty())) {
             out.add(errorMappingSection());
         }
         return out;
