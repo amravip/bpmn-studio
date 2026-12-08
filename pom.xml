@@ -35,6 +35,7 @@
         <module>plugins/com.bpmnstudio.renderer</module>
         <module>plugins/com.bpmnstudio.ui</module>
         <module>plugins/com.bpmnstudio.runtime.jbpm</module>
+        <module>plugins/com.bpmnstudio.runtime.activitifamily</module>
         <module>plugins/com.bpmnstudio.runtime.flowable</module>
         <module>plugins/com.bpmnstudio.runtime.activiti</module>
         <module>examples/com.bpmnstudio.runtime.sample</module>

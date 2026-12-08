@@ -37,6 +37,11 @@
                         </dependency>
                         <dependency>
                             <type>eclipse-plugin</type>
+                            <artifactId>com.bpmnstudio.runtime.activitifamily</artifactId>
+                            <version>0.0.0</version>
+                        </dependency>
+                        <dependency>
+                            <type>eclipse-plugin</type>
                             <artifactId>com.bpmnstudio.runtime.activiti</artifactId>
                             <version>0.0.0</version>
                         </dependency>

@@ -33,6 +33,14 @@ developers need day to day.
    escalation, conditional, link), multi-instance and loop settings, call activity target
    with a workspace process picker, script editing, data inputs/outputs, and editors for
    global messages, signals, errors and escalations. *(In progress.)*
+
+   **1b. Engine wiring in the properties panel.** *Engine half: done.* The shared Activiti/Flowable
+   family bundle (`com.bpmnstudio.runtime.activitifamily`) provides the sections, validators, quick fixes
+   (including conversion between `activiti:` and `flowable:` extensions) and built-in task types for both
+   runtimes, covering the rows marked *yes* in `docs/ENGINE-EXTENSIONS.md`. Nested XML (listeners, field
+   injection, form properties, call activity mappings, error mapping) is edited through the core `TableField`
+   and `ClassField` API. Remaining work: the panel's table dialogs and class pickers in
+   `com.bpmnstudio.ui`, which another worktree owns.
 2. **Code navigation** — Ctrl+click from engine class/delegate/handler attributes to Java
    types, classpath validation, and a quick fix that generates a delegate/handler stub.
 3. **Visual diff in Eclipse Compare** — graphical comparison of two `.bpmn` revisions.

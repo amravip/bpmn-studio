@@ -18,5 +18,6 @@
       <import feature="com.bpmnstudio.feature.core" version="1.0.0" match="greaterOrEqual"/>
    </requires>
 
+   <plugin id="com.bpmnstudio.runtime.activitifamily" version="0.0.0"/>
    <plugin id="com.bpmnstudio.runtime.flowable" version="0.0.0"/>
 </feature>
