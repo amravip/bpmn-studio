@@ -1015,6 +1015,7 @@ final class PropertiesPanel {
 
     private void addRow(int index, Table table, String targetId) {
         RowEditDialog dialog = new RowEditDialog(body.getShell(), fieldAt(index, PropertyField.TableField.class).label(),
+                fieldAt(index, PropertyField.TableField.class).tooltip(),
                 true, fieldAt(index, PropertyField.TableField.class).columns(),
                 fieldAt(index, PropertyField.TableField.class).nested(), new Row(Map.of()), actionsFor(),
                 classNameBase(targetId));
@@ -1033,7 +1034,7 @@ final class PropertiesPanel {
         if (sel < 0 || sel >= rows.size()) {
             return;
         }
-        RowEditDialog dialog = new RowEditDialog(body.getShell(), f.label(), false, f.columns(), f.nested(),
+        RowEditDialog dialog = new RowEditDialog(body.getShell(), f.label(), f.tooltip(), false, f.columns(), f.nested(),
                 rows.get(sel), actionsFor(), classNameBase(targetId));
         if (dialog.open() != Window.OK) {
             return;

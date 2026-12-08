@@ -54,6 +54,9 @@ final class RowEditDialog extends TitleAreaDialog {
     private static final int NESTED_ROWS_VISIBLE = 4;
 
     private final String label;
+    private final String description;
+    /** Whether the user changed anything yet; errors are shown only after the first change. */
+    private boolean touched;
     private final boolean adding;
     private final List<Column> columns;
     private final NestedTable nested;
@@ -79,10 +82,11 @@ final class RowEditDialog extends TitleAreaDialog {
      * @param initial the row being edited, or an empty row when adding
      * @param elementBase element name or id, the base of suggested class names
      */
-    RowEditDialog(Shell parent, String label, boolean adding, List<Column> columns, NestedTable nested, Row initial,
-                  ClassTypeActions classActions, String elementBase) {
+    RowEditDialog(Shell parent, String label, String description, boolean adding, List<Column> columns,
+                  NestedTable nested, Row initial, ClassTypeActions classActions, String elementBase) {
         super(parent);
         this.label = label;
+        this.description = description;
         this.adding = adding;
         this.columns = columns;
         this.nested = nested;
@@ -95,6 +99,29 @@ final class RowEditDialog extends TitleAreaDialog {
         setShellStyle(getShellStyle() | SWT.RESIZE);
     }
 
+    /**
+     * Title-case singular name of one row for the dialog title: "Form properties" gives "Form Property",
+     * "Execution listeners" gives "Execution Listener".
+     */
+    static String rowName(String tableLabel) {
+        String[] words = tableLabel.trim().split("\s+");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < words.length; i++) {
+            String w = words[i];
+            if (i == words.length - 1 && words.length > 1 || words.length == 1) {
+                if (w.endsWith("ies") && w.length() > 3) {
+                    w = w.substring(0, w.length() - 3) + "y";
+                } else if (w.endsWith("s") && !w.endsWith("ss") && w.length() > 1) {
+                    w = w.substring(0, w.length() - 1);
+                }
+            }
+            if (!w.isEmpty()) {
+                sb.append(sb.length() == 0 ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+            }
+        }
+        return sb.toString();
+    }
+
     /** The edited row, valid after the dialog closed with OK. */
     Row result() {
         return result;
@@ -103,7 +130,7 @@ final class RowEditDialog extends TitleAreaDialog {
     @Override
     protected void configureShell(Shell newShell) {
         super.configureShell(newShell);
-        newShell.setText((adding ? "Add " : "Edit ") + label);
+        newShell.setText((adding ? "Add " : "Edit ") + rowName(label));
     }
 
     @Override
@@ -125,8 +152,9 @@ final class RowEditDialog extends TitleAreaDialog {
     @Override
     public void create() {
         super.create();
-        setTitle((adding ? "Add " : "Edit ") + label);
-        setMessage(adding ? "Enter the values of the new row." : "Change the values of this row.");
+        setTitle((adding ? "Add " : "Edit ") + rowName(label));
+        setMessage(description != null && !description.isBlank() ? description
+                : adding ? "Enter the values of the new row." : "Change the values of this row.");
         if (firstControl != null) {
             firstControl.setFocus();
         }
@@ -181,6 +209,12 @@ final class RowEditDialog extends TitleAreaDialog {
         header.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
 
         String current = initial.get(column.key());
+        // A new row starts on the first option of a choice that has no empty value (e.g. event "start",
+        // type "Java class"), so the common case needs no extra click.
+        if (adding && current.isEmpty() && column.kind() == ColumnKind.CHOICE && !column.choices().isEmpty()
+                && column.choices().stream().noneMatch(c -> c.value().isEmpty())) {
+            current = column.choices().get(0).value();
+        }
         Control control;
         if (column.kind() == ColumnKind.CHOICE || column.kind() == ColumnKind.BOOLEAN) {
             control = createCombo(column, current);
@@ -392,6 +426,7 @@ final class RowEditDialog extends TitleAreaDialog {
                 if (at >= 0) {
                     nestedRows.set(at, new Row(mergeCells(row.cells(), nested.columns(), cells), row.nested()));
                     nestedViewer.refresh();
+                    touched = true;
                     validate();
                 }
             }
@@ -404,6 +439,7 @@ final class RowEditDialog extends TitleAreaDialog {
         nestedViewer.refresh();
         nestedViewer.setSelection(new StructuredSelection(added), true);
         nestedViewer.editElement(added, 0);
+        touched = true;
         validate();
     }
 
@@ -413,6 +449,7 @@ final class RowEditDialog extends TitleAreaDialog {
             nestedRows.remove(at);
             nestedViewer.refresh();
             updateNestedButtons();
+            touched = true;
             validate();
         }
     }
@@ -444,6 +481,7 @@ final class RowEditDialog extends TitleAreaDialog {
     // ================================================================ visibility and validation
 
     private void onChange() {
+        touched = true;
         updateVisibility();
         validate();
     }
@@ -492,7 +530,8 @@ final class RowEditDialog extends TitleAreaDialog {
                 }
             }
         }
-        setErrorMessage(error);
+        // Eclipse convention: an untouched dialog shows its description, not an error; OK stays disabled.
+        setErrorMessage(touched ? error : null);
         Button ok = getButton(IDialogConstants.OK_ID);
         if (ok != null) {
             ok.setEnabled(error == null);

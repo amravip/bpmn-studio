@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -141,6 +142,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     /** True after a change that bypasses the command stack (XML source edit, layout generation). */
     private boolean changedOutsideCommandStack;
     private boolean savingInternally;
+    /** Bytes of the file as last read or written by this editor, to ignore events that change nothing. */
+    private byte[] lastDiskBytes;
     private boolean syncingSourceText;
 
     private final PropertiesPanel.Host propertyHost = new PropertiesPanel.Host() {
@@ -254,6 +257,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             try (InputStream in = file.getContents()) {
                 byte[] bytes = in.readAllBytes();
                 this.document = BpmnDocument.load(bytes);
+                lastDiskBytes = bytes;
             } catch (Exception e) {
                 throw new PartInitException("Failed to open BPMN 2.0 file '" + file.getName() + "': " + e.getMessage(), e);
             }
@@ -960,6 +964,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 byte[] bytes = document.toBytes();
                 savingInternally = true;
                 file.setContents(new ByteArrayInputStream(bytes), true, true, monitor);
+                lastDiskBytes = bytes;
                 document.markSaved(bytes);
                 recordSavePoint();
                 runValidation();
@@ -1079,14 +1084,26 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             if (fileDelta.getKind() == IResourceDelta.REMOVED) {
                 getSite().getPage().closeEditor(this, false);
             } else if ((fileDelta.getFlags() & IResourceDelta.CONTENT) != 0) {
-                // External modification detected — never silently overwrite (FR-01)
-                boolean reload = MessageDialog.openQuestion(
+                byte[] diskBytes;
+                try (InputStream in = file.getContents(true)) {
+                    diskBytes = in.readAllBytes();
+                } catch (Exception ex) {
+                    return;
+                }
+                if (Arrays.equals(diskBytes, lastDiskBytes)) {
+                    return; // a refresh or touch that changed nothing
+                }
+                // Like Eclipse text editors: follow the disk silently when there are no unsaved edits, and ask
+                // otherwise, so unsaved work is never overwritten silently (FR-01).
+                boolean reload = !isDirty() || MessageDialog.openQuestion(
                         getSite().getShell(),
                         "File Changed Externally",
-                        "'" + file.getName() + "' has been modified outside BPMN Studio. Reload from disk?");
+                        "'" + file.getName() + "' has been modified outside BPMN Studio and you have unsaved "
+                                + "changes. Discard them and reload from disk?");
                 if (reload) {
-                    try (InputStream in = file.getContents()) {
-                        this.document = BpmnDocument.load(in.readAllBytes());
+                    try {
+                        this.document = BpmnDocument.load(diskBytes);
+                        lastDiskBytes = diskBytes;
                         savePointCommand = null;
                         changedOutsideCommandStack = false;
                         commandStack.clear();
@@ -1098,6 +1115,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                     } catch (Exception ex) {
                         MessageDialog.openError(getSite().getShell(), "Reload Failed", ex.getMessage());
                     }
+                } else {
+                    lastDiskBytes = diskBytes; // the user kept their edits; do not ask again for this content
                 }
             }
         });

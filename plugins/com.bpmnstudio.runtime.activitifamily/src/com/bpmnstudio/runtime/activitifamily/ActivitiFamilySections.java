@@ -739,6 +739,11 @@ final class ActivitiFamilySections {
         return sec("userTask", "User task", f.toArray(PropertyField[]::new));
     }
 
+    /** A column edited only in the row dialog, not shown in the table. */
+    private static Column hidden(String key, String header, ColumnKind kind, String tooltip) {
+        return new Column(key, header, tooltip, kind, List.of(), List.of(), false, false, null, Set.of());
+    }
+
     private PropertySection formPropertySection() {
         List<Choice> types = new ArrayList<>(List.of(new Choice("string", "String"), new Choice("long", "Long"),
                 new Choice("boolean", "Boolean"), new Choice("date", "Date"), new Choice("enum", "Enum")));
@@ -751,12 +756,13 @@ final class ActivitiFamilySections {
                 Column.of("name", "Name", ColumnKind.TEXT, "Label shown in the form."),
                 new Column("type", "Type", "Property type.", ColumnKind.CHOICE, types, List.of(), false, true, null,
                         Set.of()),
-                Column.of("variable", "Variable", ColumnKind.TEXT, "Process variable the value maps to."),
-                Column.of("expression", "Expression", ColumnKind.EXPRESSION, "Expression to read or write."),
-                Column.of("default", "Default", ColumnKind.TEXT, "Default value."),
-                Column.of("datePattern", "Date pattern", ColumnKind.TEXT, "Pattern for date values."),
+                hidden("variable", "Variable", ColumnKind.TEXT, "Process variable the value maps to."),
+                hidden("expression", "Expression", ColumnKind.EXPRESSION, "Expression to read or write."),
+                hidden("default", "Default", ColumnKind.TEXT, "Default value."),
+                new Column("datePattern", "Date pattern", "Pattern for date values, e.g. dd-MM-yyyy.",
+                        ColumnKind.TEXT, List.of(), List.of(), false, false, "type", Set.of("date")),
                 new Column("required", "Required", "Value must be provided.", ColumnKind.BOOLEAN, List.of(),
-                        List.of(), false, false, null, Set.of()),
+                        List.of(), false, true, null, Set.of()),
                 new Column("readable", "Readable", "Shown in the form.", ColumnKind.BOOLEAN, List.of(), List.of(),
                         false, false, null, Set.of()),
                 new Column("writable", "Writable", "Editable in the form.", ColumnKind.BOOLEAN, List.of(), List.of(),
@@ -901,8 +907,9 @@ final class ActivitiFamilySections {
         }
         return List.of(
                 sec("callActivity", "Call activity", f.toArray(PropertyField[]::new)),
-                sec("callIn", "Variables in", mappingTable("in", "Variables passed into the called process.")),
-                sec("callOut", "Variables out", mappingTable("out", "Variables copied back from the called process.")));
+                sec("callIn", "Input mappings", mappingTable("in", "Variables passed into the called process.")),
+                sec("callOut", "Output mappings", mappingTable("out",
+                        "Variables copied back from the called process.")));
     }
 
     private TableField mappingTable(String local, String tip) {
@@ -948,8 +955,8 @@ final class ActivitiFamilySections {
                 }
             }
         };
-        return table("in".equals(local) ? "Variables in" : "Variables out", tip, cols, null, codec,
-                "in".equals(local) ? "Edit variables in" : "Edit variables out");
+        return table("in".equals(local) ? "Input mappings" : "Output mappings", tip, cols, null, codec,
+                "in".equals(local) ? "Edit input mappings" : "Edit output mappings");
     }
 
     private PropertySection timerSection() {
