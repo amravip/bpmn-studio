@@ -3,6 +3,7 @@ package com.bpmnstudio.ui.editor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -15,6 +16,8 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.jface.dialogs.IMessageProvider;
 import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.fieldassist.ControlDecoration;
+import org.eclipse.jface.fieldassist.FieldDecorationRegistry;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.resource.JFaceResources;
@@ -27,7 +30,9 @@ import org.eclipse.swt.events.ControlAdapter;
 import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
+import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -42,6 +47,8 @@ import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.TableColumn;
 import org.eclipse.swt.widgets.TableItem;
 import org.eclipse.swt.widgets.Text;
+import org.eclipse.ui.ISharedImages;
+import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.forms.events.ExpansionAdapter;
 import org.eclipse.ui.forms.events.ExpansionEvent;
 import org.eclipse.ui.forms.events.HyperlinkAdapter;
@@ -67,8 +74,11 @@ import com.bpmnstudio.core.properties.PropertyField.ColumnKind;
 import com.bpmnstudio.core.properties.PropertyField.Row;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.properties.ReferenceKind;
+import com.bpmnstudio.core.validation.ValidationIssue;
+import com.bpmnstudio.core.validation.ValidationSeverity;
 import com.bpmnstudio.core.xml.BpmnNamespaces;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
+import com.bpmnstudio.runtime.api.IQuickFix;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
 import com.bpmnstudio.runtime.api.PropertyDescriptor;
 import com.bpmnstudio.ui.BpmnImages;
@@ -118,6 +128,8 @@ final class PropertiesPanel {
     private static final String RUNTIME = "runtime";
     private static final String CUSTOM_TASKS = "customTasks";
     private static final String LOOP = "loop";
+    private static final String STANDARD_LOOP = "standardLoopCharacteristics";
+    private static final String MULTI_LOOP = "multiInstanceLoopCharacteristics";
     private static final String EXPANDED_KEY = "properties.section.expanded.";
     private static final List<String> GENERAL_LABELS = List.of("Name", "ID", "Documentation");
     private static final String TOP_LEVEL_TITLE = "Properties";
@@ -132,6 +144,10 @@ final class PropertiesPanel {
     private static final String NEXT_SELECTION = "bpmn.nextSelection";
     /** Table data key: the cell texts the table currently shows, so unchanged rows are not rebuilt. */
     private static final String ROWS_SHOWN = "bpmn.rowsShown";
+    /** Gap between label and value column: wide enough for a 16 px field decoration. */
+    private static final int FIELD_DECORATION_GAP = 20;
+    /** Height of a multi-line text without {@code visibleLines}. */
+    private static final int DEFAULT_TEXT_HEIGHT = 60;
 
     private final Host host;
     private final JavaTypeSupport javaTypes = JavaTypeSupports.create();
@@ -141,9 +157,16 @@ final class PropertiesPanel {
     private final Form form;
     private final Composite body;
     private Label secondaryLabel;
+    /** Problems strip under the header; hidden while the selected element has no issues. */
+    private Composite problemsArea;
 
     private BpmnDocument document;
+    private ITargetRuntime runtime;
     private Model model;
+    /** Latest validation result from the editor, all elements. */
+    private List<ValidationIssue> issues = List.of();
+    /** The issues the strip currently shows, so an unchanged list is not rebuilt. Null forces a rebuild. */
+    private List<ValidationIssue> shownProblems;
     /** One entry per bound property field, in build order. Entries are replaced on in-place updates. */
     private final List<PropertyField> boundFields = new ArrayList<>();
     /** Re-reads the model into one control. Run after every in-place update. */
@@ -185,6 +208,7 @@ final class PropertiesPanel {
      */
     void show(BpmnDocument doc, ITargetRuntime runtime, String elementId) {
         this.document = doc;
+        this.runtime = runtime;
         Model next = Model.of(doc, runtime, elementId);
         if (next == null) {
             showEmpty();
@@ -197,6 +221,17 @@ final class PropertiesPanel {
             rebuild(next, model != null && Objects.equals(model.elementId(), next.elementId()));
         }
         model = next;
+    }
+
+    /**
+     * The editor's latest validation result. The problems strip follows it for the selected element, without a
+     * panel rebuild.
+     */
+    void setIssues(List<ValidationIssue> latest) {
+        issues = List.copyOf(latest);
+        if (model != null) {
+            renderProblems(model);
+        }
     }
 
     // ================================================================ model
@@ -310,7 +345,8 @@ final class PropertiesPanel {
 
     private static String fieldSignature(PropertyField field) {
         return switch (field) {
-            case PropertyField.TextField f -> "T:" + f.label() + '|' + f.tooltip() + '|' + f.multiline();
+            case PropertyField.TextField f -> "T:" + f.label() + '|' + f.tooltip() + '|' + f.multiline() + '|'
+                    + f.hints().visibleLines() + '|' + f.hints().monospace() + '|' + (f.hints().feedback() != null);
             case PropertyField.BooleanField f -> "B:" + f.label() + '|' + f.tooltip();
             case PropertyField.ChoiceField f -> "C:" + f.label() + '|' + f.tooltip() + '|' + f.choices();
             case PropertyField.ReferenceField f -> "R:" + f.label() + '|' + f.tooltip() + '|' + f.kind() + '|'
@@ -334,6 +370,8 @@ final class PropertiesPanel {
                 c.dispose();
             }
             secondaryLabel = null;
+            problemsArea = null;
+            shownProblems = null;
             boundFields.clear();
             syncers.clear();
             Label hint = toolkit.createLabel(body, "Select an element on the canvas to edit its properties.",
@@ -361,10 +399,13 @@ final class PropertiesPanel {
             secondaryLabel = toolkit.createLabel(body, m.secondary(), SWT.WRAP);
             secondaryLabel.setForeground(JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR));
             secondaryLabel.setLayoutData(fillWidth(SWT.CENTER));
+            problemsArea = createProblemsArea();
+            shownProblems = null;
+            renderProblems(m);
 
             buildGeneralSection(m, labelWidth);
             for (PropertySection section : m.sections()) {
-                Composite client = createSection(section.id(), sectionTitle(section), defaultExpanded(section));
+                Composite client = createSection(section.id(), sectionTitle(section), defaultExpanded(section, m));
                 currentSectionTitle = section.title();
                 for (PropertyField field : section.fields()) {
                     bindField(client, field, m, labelWidth);
@@ -377,7 +418,9 @@ final class PropertiesPanel {
                     bindDescriptor(client, pd, m, labelWidth);
                 }
             }
-            if (m.editable() && !m.customTasks().isEmpty()) {
+            // Custom tasks are added to the canvas, so they are offered only for the canvas background.
+            boolean canvasBackground = "process".equals(m.localName()) || "definitions".equals(m.localName());
+            if (m.editable() && canvasBackground && !m.customTasks().isEmpty()) {
                 Composite client = createSection(CUSTOM_TASKS, "Custom Tasks", true);
                 for (CustomTaskDescriptor ct : m.customTasks()) {
                     Hyperlink link = toolkit.createHyperlink(client, "Add " + ct.name(), SWT.WRAP);
@@ -405,9 +448,116 @@ final class PropertiesPanel {
         }
         applyHeader(m);
         secondaryLabel.setText(m.secondary());
+        renderProblems(m);
         for (Runnable sync : syncers) {
             sync.run();
         }
+    }
+
+    /** Header area for the problems strip. Its content comes from {@link #renderProblems}. */
+    private Composite createProblemsArea() {
+        Composite area = toolkit.createComposite(body);
+        GridLayout layout = new GridLayout(2, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.horizontalSpacing = 6;
+        layout.verticalSpacing = 4;
+        area.setLayout(layout);
+        area.setLayoutData(fillWidth(SWT.TOP));
+        return area;
+    }
+
+    /**
+     * Shows the issues of the selected element, each with its quick fixes, and hides the strip when there are none.
+     * The strip is rebuilt only when its issue list changes, so typing in another field is not disturbed.
+     */
+    private void renderProblems(Model m) {
+        if (problemsArea == null || problemsArea.isDisposed()) {
+            return;
+        }
+        List<ValidationIssue> mine = m.targetId().isBlank() ? List.of()
+                : issues.stream().filter(i -> m.targetId().equals(i.elementId())).toList();
+        if (mine.equals(shownProblems)) {
+            return;
+        }
+        shownProblems = mine;
+        for (Control c : problemsArea.getChildren()) {
+            c.dispose();
+        }
+        for (ValidationIssue issue : mine) {
+            addProblem(issue, m.editable());
+        }
+        GridData gd = (GridData) problemsArea.getLayoutData();
+        gd.exclude = mine.isEmpty();
+        problemsArea.setVisible(!mine.isEmpty());
+        scrolled.reflow(true);
+    }
+
+    /** One issue: a severity icon, the message and one link per quick fix. */
+    private void addProblem(ValidationIssue issue, boolean editable) {
+        Label icon = new Label(problemsArea, SWT.NONE);
+        icon.setImage(problemImage(issue.severity()));
+        icon.setToolTipText(issue.severity().name().toLowerCase(Locale.ROOT));
+        icon.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
+
+        Composite column = toolkit.createComposite(problemsArea);
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.verticalSpacing = 2;
+        column.setLayout(layout);
+        column.setLayoutData(fillWidth(SWT.TOP));
+        toolkit.createLabel(column, issue.message(), SWT.WRAP).setLayoutData(fillWidth(SWT.TOP));
+        if (!editable) {
+            return;
+        }
+        for (IQuickFix fix : engineFixes(issue)) {
+            Hyperlink link = toolkit.createHyperlink(column, fix.getLabel(), SWT.WRAP);
+            link.setToolTipText(fix.getPreviewDescription());
+            link.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
+            link.addHyperlinkListener(new HyperlinkAdapter() {
+                @Override
+                public void linkActivated(HyperlinkEvent e) {
+                    applyFix(fix, issue);
+                }
+            });
+        }
+    }
+
+    /** Standard workbench images, so the icons follow the Eclipse theme. */
+    private static Image problemImage(ValidationSeverity severity) {
+        ISharedImages shared = PlatformUI.getWorkbench().getSharedImages();
+        return switch (severity) {
+            case ERROR -> shared.getImage(ISharedImages.IMG_OBJS_ERROR_TSK);
+            case WARNING -> shared.getImage(ISharedImages.IMG_OBJS_WARN_TSK);
+            default -> shared.getImage(ISharedImages.IMG_OBJS_INFO_TSK);
+        };
+    }
+
+    /** Quick fixes of the active runtime for one issue. A faulty runtime contributes none. */
+    private List<IQuickFix> engineFixes(ValidationIssue issue) {
+        if (runtime == null) {
+            return List.of();
+        }
+        try {
+            List<IQuickFix> fixes = runtime.getQuickFixes(issue);
+            return fixes == null ? List.of() : fixes;
+        } catch (RuntimeException e) {
+            logError("Runtime " + runtime.getId() + " failed to provide quick fixes for " + issue.ruleId(), e);
+            return List.of();
+        }
+    }
+
+    /** Runs one fix through the editor, so it is one undoable command and validation runs again. */
+    private void applyFix(IQuickFix fix, ValidationIssue issue) {
+        ICommand command;
+        try {
+            command = fix.createCommand(document, issue);
+        } catch (RuntimeException e) {
+            logError("Quick fix '" + fix.getLabel() + "' failed", e);
+            return;
+        }
+        host.apply(command);
     }
 
     private void applyHeader(Model m) {
@@ -449,7 +599,10 @@ final class PropertiesPanel {
             }
         });
         Composite client = toolkit.createComposite(section);
-        client.setLayout(new GridLayout(2, false));
+        GridLayout layout = new GridLayout(2, false);
+        // Room for the field decoration (error and warning icons) between the label and the value column.
+        layout.horizontalSpacing = FIELD_DECORATION_GAP;
+        client.setLayout(layout);
         section.setClient(client);
         return client;
     }
@@ -478,12 +631,19 @@ final class PropertiesPanel {
         return defaultExpanded;
     }
 
-    /** Loop starts collapsed (rarely used, UX-GUIDELINES section 2); empty global sections start collapsed. */
-    private static boolean defaultExpanded(PropertySection section) {
+    /**
+     * Loop is expanded only when the element has a loop or multi-instance marker (UX-GUIDELINES section 2); empty
+     * global sections start collapsed. A section the user has toggled keeps its remembered state.
+     */
+    private static boolean defaultExpanded(PropertySection section, Model m) {
         if (GLOBAL_SECTIONS.contains(section.id())) {
             return itemCount(section) > 0;
         }
-        return !LOOP.equals(section.id());
+        if (LOOP.equals(section.id())) {
+            return findDirectBpmnChild(m.target(), STANDARD_LOOP) != null
+                    || findDirectBpmnChild(m.target(), MULTI_LOOP) != null;
+        }
+        return true;
     }
 
     /** Global sections show their item count in the title, e.g. "Messages (2)". */
@@ -560,12 +720,14 @@ final class PropertiesPanel {
 
     private void bindTextField(Composite parent, int index, PropertyField.TextField f, int labelWidth,
                                boolean editable) {
-        textField(parent, labelWidth, f.label(), f.tooltip(), f.multiline(), f.multiline(), editable,
+        textField(parent, labelWidth, f.label(), f.tooltip(), f.multiline(),
+                f.multiline() || f.hints().monospace(), editable,
                 () -> nz(fieldAt(index, PropertyField.TextField.class).value().get()),
                 value -> {
                     host.apply(fieldAt(index, PropertyField.TextField.class).setter().apply(value));
                     return true;
-                });
+                },
+                () -> fieldAt(index, PropertyField.TextField.class).hints());
     }
 
     private void bindBooleanField(Composite parent, int index, PropertyField.BooleanField f, boolean editable) {
@@ -808,12 +970,12 @@ final class PropertiesPanel {
         rowLayout.marginHeight = 0;
         row.setLayout(rowLayout);
         row.setLayoutData(fillWidth(SWT.CENTER));
-        textValue(row, f.tooltip(), false, true, editable,
+        textValue(row, labelWidth, f.tooltip(), false, true, editable,
                 () -> nz(fieldAt(index, PropertyField.ClassField.class).value().get()),
                 value -> {
                     host.apply(fieldAt(index, PropertyField.ClassField.class).setter().apply(value.trim()));
                     return true;
-                });
+                }, () -> PropertyField.TextHints.NONE);
 
         ClassTypeActions actions = actionsFor();
         Button browse = toolkit.createButton(row, "Browse...", SWT.PUSH);
@@ -1134,25 +1296,39 @@ final class PropertiesPanel {
      */
     private Text textField(Composite parent, int labelWidth, String label, String tooltip, boolean multiline,
                            boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit) {
+        return textField(parent, labelWidth, label, tooltip, multiline, monospace, editable, current, commit,
+                () -> PropertyField.TextHints.NONE);
+    }
+
+    /**
+     * {@link #textField} with presentation hints. {@code hints} is read when the control is built, on every change
+     * and on every sync, so it always comes from the current field model.
+     */
+    private Text textField(Composite parent, int labelWidth, String label, String tooltip, boolean multiline,
+                           boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit,
+                           Supplier<PropertyField.TextHints> hints) {
         addLabel(parent, label, tooltip, labelWidth, multiline ? SWT.TOP : SWT.CENTER);
-        return textValue(parent, tooltip, multiline, monospace, editable, current, commit);
+        return textValue(parent, labelWidth, tooltip, multiline, monospace, editable, current, commit, hints);
     }
 
     /** The control part of {@link #textField}: a text in the next grid cell, bound to {@code current}. */
-    private Text textValue(Composite parent, String tooltip, boolean multiline, boolean monospace, boolean editable,
-                           Supplier<String> current, Predicate<String> commit) {
+    private Text textValue(Composite parent, int labelWidth, String tooltip, boolean multiline, boolean monospace,
+                           boolean editable, Supplier<String> current, Predicate<String> commit,
+                           Supplier<PropertyField.TextHints> hints) {
         int style = multiline ? (SWT.MULTI | SWT.WRAP | SWT.V_SCROLL) : SWT.SINGLE;
         Text text = toolkit.createText(parent, "", style);
-        GridData gd = fillWidth(multiline ? SWT.TOP : SWT.CENTER);
-        if (multiline) {
-            gd.heightHint = 60;
-        }
-        text.setLayoutData(gd);
         text.setToolTipText(tooltip);
         text.setEnabled(editable);
         if (monospace) {
             text.setFont(JFaceResources.getFont(JFaceResources.TEXT_FONT));
         }
+        GridData gd = fillWidth(multiline ? SWT.TOP : SWT.CENTER);
+        if (multiline) {
+            gd.heightHint = textHeight(text, hints.get().visibleLines());
+        }
+        text.setLayoutData(gd);
+        FeedbackRow feedback = hints.get().feedback() == null
+                ? null : new FeedbackRow(parent, labelWidth, text, multiline, hints);
         text.setText(nz(current.get()));
         markShown(text, nz(current.get()));
 
@@ -1183,8 +1359,115 @@ final class PropertiesPanel {
         if (!multiline) {
             text.addListener(SWT.DefaultSelection, ev -> tryCommit.run());
         }
-        syncers.add(() -> syncText(text, nz(current.get())));
+        if (feedback != null) {
+            text.addListener(SWT.Modify, ev -> feedback.update(true));
+            feedback.update(false);
+        }
+        syncers.add(() -> {
+            syncText(text, nz(current.get()));
+            if (feedback != null) {
+                feedback.update(true);
+            }
+        });
         return text;
+    }
+
+    /** Text height for a multi-line field: the given number of lines, or the default height when none is given. */
+    private static int textHeight(Text text, int visibleLines) {
+        if (visibleLines <= 0) {
+            return DEFAULT_TEXT_HEIGHT;
+        }
+        GC gc = new GC(text);
+        try {
+            return visibleLines * gc.getFontMetrics().getHeight() + 8;
+        } finally {
+            gc.dispose();
+        }
+    }
+
+    /**
+     * Live feedback for a text field: a message row under the value (same column as the value) and, for errors and
+     * warnings, a field decoration. The row is taken out of the layout while there is no message. Feedback never
+     * blocks a commit.
+     */
+    private final class FeedbackRow {
+        private final Text text;
+        private final Supplier<PropertyField.TextHints> hints;
+        private final Label spacer;
+        private final GridData spacerData;
+        private final Label message;
+        private final GridData messageData;
+        private final ControlDecoration decoration;
+        private boolean shown;
+
+        FeedbackRow(Composite parent, int labelWidth, Text text, boolean multiline,
+                    Supplier<PropertyField.TextHints> hints) {
+            this.text = text;
+            this.hints = hints;
+            this.spacer = toolkit.createLabel(parent, "");
+            this.spacerData = new GridData(SWT.LEFT, SWT.TOP, false, false);
+            spacerData.widthHint = labelWidth;
+            spacer.setLayoutData(spacerData);
+            this.message = toolkit.createLabel(parent, "", SWT.WRAP);
+            this.messageData = fillWidth(SWT.TOP);
+            message.setLayoutData(messageData);
+            this.decoration = new ControlDecoration(text, SWT.LEFT | (multiline ? SWT.TOP : SWT.CENTER));
+            decoration.hide();
+            setVisible(false);
+        }
+
+        /** Re-checks the typed text. {@code relayout} is false while the panel itself is being built. */
+        void update(boolean relayout) {
+            if (text.isDisposed()) {
+                return;
+            }
+            PropertyField.TextHints current = hints.get();
+            PropertyField.Feedback result = current.feedback() == null
+                    ? null : current.feedback().apply(text.getText());
+            String shownMessage = result == null ? "" : result.message();
+            boolean visible = result != null;
+
+            Image icon = null;
+            Color color = null;
+            if (result != null) {
+                switch (result.level()) {
+                    case ERROR -> {
+                        icon = FieldDecorationRegistry.getDefault()
+                                .getFieldDecoration(FieldDecorationRegistry.DEC_ERROR).getImage();
+                        color = JFaceResources.getColorRegistry().get(JFacePreferences.ERROR_COLOR);
+                    }
+                    case WARNING -> icon = FieldDecorationRegistry.getDefault()
+                            .getFieldDecoration(FieldDecorationRegistry.DEC_WARNING).getImage();
+                    default -> color = JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR);
+                }
+            }
+            if (icon != null) {
+                decoration.setImage(icon);
+                decoration.setDescriptionText(shownMessage);
+                decoration.show();
+            } else {
+                decoration.hide();
+            }
+            message.setForeground(color);
+
+            boolean changed = visible != shown || !shownMessage.equals(message.getText());
+            if (!changed) {
+                return;
+            }
+            shown = visible;
+            message.setText(shownMessage);
+            setVisible(visible);
+            if (relayout) {
+                scrolled.reflow(true);
+            }
+        }
+
+        private void setVisible(boolean visible) {
+            spacerData.exclude = !visible;
+            messageData.exclude = !visible;
+            spacer.setVisible(visible);
+            message.setVisible(visible);
+        }
     }
 
     /**
@@ -1257,7 +1540,7 @@ final class PropertiesPanel {
     private static List<RefEntry> referenceEntries(PropertyField.ReferenceField f) {
         String current = nz(f.currentId().get());
         List<RefEntry> entries = new ArrayList<>();
-        entries.add(new RefEntry("", "(none)"));
+        entries.add(new RefEntry("", f.emptyLabel() == null ? "(none)" : f.emptyLabel()));
         boolean listed = current.isEmpty();
         for (Choice option : f.options().get()) {
             entries.add(new RefEntry(option.value(), referenceLabel(option)));

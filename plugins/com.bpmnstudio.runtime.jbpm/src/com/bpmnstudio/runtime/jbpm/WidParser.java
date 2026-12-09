@@ -116,9 +116,48 @@ public final class WidParser {
         };
     }
 
+    /**
+     * Removes {@code //} and {@code /* *\/} comments, but only outside string literals, so URLs such as
+     * {@code "https://..."} inside a value are left intact.
+     */
     private static String stripComments(String src) {
-        String noBlock = src.replaceAll("(?s)/\\*.*?\\*/", " ");
-        return noBlock.replaceAll("(?m)//.*$", "");
+        StringBuilder out = new StringBuilder(src.length());
+        int n = src.length();
+        int i = 0;
+        char quote = 0;
+        while (i < n) {
+            char c = src.charAt(i);
+            if (quote != 0) {
+                out.append(c);
+                if (c == '\\' && i + 1 < n) {
+                    out.append(src.charAt(i + 1));
+                    i += 2;
+                    continue;
+                }
+                if (c == quote) {
+                    quote = 0;
+                }
+                i++;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+                out.append(c);
+                i++;
+            } else if (c == '/' && i + 1 < n && src.charAt(i + 1) == '/') {
+                // Line comment: drop up to, but not including, the line break.
+                i += 2;
+                while (i < n && src.charAt(i) != '\n' && src.charAt(i) != '\r') {
+                    i++;
+                }
+            } else if (c == '/' && i + 1 < n && src.charAt(i + 1) == '*') {
+                int end = src.indexOf("*/", i + 2);
+                out.append(' ');
+                i = end < 0 ? n : end + 2;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
     }
 
     /**

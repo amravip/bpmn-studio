@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.SWTException;
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.BrowserFunction;
 import org.eclipse.swt.browser.LocationEvent;
@@ -32,6 +33,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     private String pendingReadOnlyReason;
     private boolean pendingDarkTheme;
     private boolean pendingGridVisible = true;
+    /** Markers as JSON, kept so that markers published before the page is ready are applied once it is. */
+    private String pendingMarkersJson;
     private Consumer<byte[]> pendingPngCallback;
     private Consumer<String> pendingSvgCallback;
 
@@ -91,6 +94,10 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
                 loadXml(pendingXml);
                 pendingXml = null;
             }
+            // The page keeps these and re-applies them when the import above finishes.
+            if (pendingMarkersJson != null) {
+                browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setMarkers(" + pendingMarkersJson + ");");
+            }
             if (listener != null) {
                 listener.onRendererReady();
             }
@@ -117,6 +124,14 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             String id = extractJsonStringField(payload, "id");
             if (id != null && listener != null) {
                 listener.onCustomTaskCreated(id);
+            }
+        } else if ("undoRequested".equals(eventType)) {
+            if (listener != null) {
+                listener.onUndoRequested();
+            }
+        } else if ("redoRequested".equals(eventType)) {
+            if (listener != null) {
+                listener.onRedoRequested();
             }
         } else if ("error".equals(eventType)) {
             String msg = extractJsonStringField(payload, "message");
@@ -176,7 +191,7 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
 
     @Override
     public void setValidationMarkers(List<ValidationIssue> issues) {
-        if (!isUsable()) {
+        if (browser == null || browser.isDisposed()) {
             return;
         }
         StringBuilder json = new StringBuilder("[");
@@ -197,7 +212,10 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             }
         }
         json.append(']');
-        browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setMarkers(" + json + ");");
+        pendingMarkersJson = json.toString();
+        if (isUsable()) {
+            browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setMarkers(" + pendingMarkersJson + ");");
+        }
     }
 
     @Override
@@ -287,11 +305,20 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
 
     @Override
     public void dispose() {
-        if (bridgeFunction != null && !bridgeFunction.isDisposed()) {
-            bridgeFunction.dispose();
+        // The Browser's parent may already have disposed it on Eclipse shutdown; touching it then throws.
+        try {
+            if (bridgeFunction != null && browser != null && !browser.isDisposed() && !bridgeFunction.isDisposed()) {
+                bridgeFunction.dispose();
+            }
+        } catch (SWTException ignored) {
+            // Already disposed with the browser.
         }
-        if (browser != null && !browser.isDisposed()) {
-            browser.dispose();
+        try {
+            if (browser != null && !browser.isDisposed()) {
+                browser.dispose();
+            }
+        } catch (SWTException ignored) {
+            // Already disposed with its parent.
         }
         ready = false;
     }
@@ -367,11 +394,40 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
         return sb.toString();
     }
 
+    /**
+     * Returns the index of the '}' closing the object that opens at {@code start}, or -1. Braces inside JSON
+     * strings (element names such as {@code ${amount}}) do not count.
+     */
+    static int findObjectEnd(String json, int start) {
+        int depth = 0;
+        boolean inString = false;
+        for (int i = start; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
     private static List<SelectedElement> parseSelectionElements(String json) {
         List<SelectedElement> list = new ArrayList<>();
         int idx = 0;
         while ((idx = json.indexOf("{\"id\":", idx)) >= 0) {
-            int end = json.indexOf('}', idx);
+            int end = findObjectEnd(json, idx);
             if (end < 0) {
                 break;
             }

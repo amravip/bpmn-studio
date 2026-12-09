@@ -43,6 +43,9 @@ public final class ActivitiFamilyRuntime {
         if ((d.preferredPrefix() + "." + ActivitiFamilyValidators.COMPACT_LOOP_RULE).equals(issue.ruleId())) {
             return List.of(new LineBreakAfterLoopFix());
         }
+        if ((d.preferredPrefix() + "." + ActivitiFamilyValidators.CONDITION_RULE).equals(issue.ruleId())) {
+            return List.of(new WrapConditionFix());
+        }
         if (!(d.preferredPrefix() + "." + ActivitiFamilyValidators.FOREIGN_RULE).equals(issue.ruleId())) {
             return List.of();
         }

@@ -23,6 +23,14 @@ public interface IBpmnRenderer {
 
         default void onCustomTaskCreated(String elementId) {
         }
+
+        /** Ctrl/Cmd+Z inside the canvas; the host undoes its command stack instead of bpmn-js's own. */
+        default void onUndoRequested() {
+        }
+
+        /** Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z inside the canvas. */
+        default void onRedoRequested() {
+        }
     }
 
     record SelectedElement(String id, String type, String name) {

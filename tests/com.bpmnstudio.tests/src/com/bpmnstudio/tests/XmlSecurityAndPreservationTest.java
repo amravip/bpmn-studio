@@ -179,4 +179,46 @@ public class XmlSecurityAndPreservationTest {
         assertThrows(IOException.class, () -> doc.replaceFromSourceXml("<broken><xml>"));
         assertNotNull(doc.findElementById("P_Safe"), "Valid in-memory DOM must remain intact after invalid source edit");
     }
+
+    /**
+     * A bpmn-js export (leading DOCTYPE, djs-group, text with entities and unicode, marker url(#...)) must survive
+     * sanitization with its shapes and labels intact; only active content may be removed.
+     */
+    @Test
+    void sanitizesRealisticBpmnJsExportWithoutLosingContent() throws Exception {
+        String svg = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <!-- created with bpmn-js / http://bpmn.io -->
+                <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+                <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="100" viewBox="0 0 300 100" version="1.1">
+                  <defs>
+                    <marker id="sequenceflow-end" viewBox="0 0 20 20" refX="11" refY="10" markerWidth="10" markerHeight="10" orient="auto"><path d="M 1 5 L 11 10 L 1 15 Z"/></marker>
+                  </defs>
+                  <g class="djs-group">
+                    <g class="djs-element djs-shape" data-element-id="Task_1"><rect x="0" y="0" width="100" height="80" style="fill: white;"/><text>Approve &amp; Sign – Zürich 日本</text></g>
+                    <g class="djs-element djs-connection"><path d="M 100 40 L 200 40" marker-end="url(#sequenceflow-end)" xlink:href="#Task_1" style="stroke: black;"/></g>
+                  </g>
+                </svg>
+                """;
+        String clean = XmlSecurity.sanitizeSvg(svg);
+
+        assertTrue(clean.startsWith("<?xml"), clean);
+        assertTrue(clean.contains("created with bpmn-js"), "leading comment must be kept");
+        assertFalse(clean.contains("DOCTYPE"), "DOCTYPE must be removed");
+        assertTrue(clean.contains("class=\"djs-group\""));
+        assertTrue(clean.contains("<marker") && clean.contains("marker-end=\"url(#sequenceflow-end)\""));
+        assertTrue(clean.contains("xlink:href=\"#Task_1\""), "fragment references must be kept");
+
+        org.w3c.dom.Document parsed = XmlSecurity.parseSecurely(clean.getBytes(StandardCharsets.UTF_8));
+        org.w3c.dom.NodeList texts = parsed.getElementsByTagName("text");
+        assertEquals(1, texts.getLength());
+        assertEquals("Approve & Sign – Zürich 日本", texts.item(0).getTextContent());
+        assertEquals(1, parsed.getElementsByTagName("rect").getLength());
+    }
+
+    @Test
+    void sanitizerRejectsDoctypeWithInternalSubset() {
+        String entities = "<!DOCTYPE svg [<!ENTITY x 'y'>]><svg xmlns=\"http://www.w3.org/2000/svg\">&x;</svg>";
+        assertThrows(IllegalArgumentException.class, () -> XmlSecurity.sanitizeSvg(entities));
+    }
 }

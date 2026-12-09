@@ -2,9 +2,11 @@ package com.bpmnstudio.runtime.jbpm;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
@@ -27,7 +29,8 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
     public static final String NS_DROOLS = "http://www.jboss.org/drools";
     public static final String NS_BPSIM = "http://www.bpsim.org/schemas/1.0";
 
-    private final List<CustomTaskDescriptor> discoveredWidTasks = new ArrayList<>();
+    /** Work items per workspace resource path; written from background scan jobs, read from the UI. */
+    private final Map<String, List<CustomTaskDescriptor>> discoveredWidTasksByResource = new ConcurrentHashMap<>();
 
     @Override
     public String getId() {
@@ -150,17 +153,18 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
 
     /**
      * Imports declarative {@code .wid} work item definitions safely (data-only, no code execution).
+     * Tasks are stored per resource, so re-scanning a file replaces its tasks instead of duplicating them.
      */
-    public List<CustomTaskDescriptor> importWidContent(String widContent) {
+    public List<CustomTaskDescriptor> importWidContent(String resourceKey, String widContent) {
         List<CustomTaskDescriptor> parsed = WidParser.parse(widContent);
-        discoveredWidTasks.addAll(parsed);
+        discoveredWidTasksByResource.put(resourceKey, List.copyOf(parsed));
         return parsed;
     }
 
     @Override
     public void onProjectResource(String fileName, String textContent) {
         if (fileName != null && fileName.toLowerCase().endsWith(".wid") && textContent != null) {
-            importWidContent(textContent);
+            importWidContent(fileName, textContent);
         }
     }
 
@@ -185,7 +189,14 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
                 Map.of("Message", "java.lang.String"),
                 Map.of(),
                 "Write a log entry via jBPM LogWorkItemHandler"));
-        all.addAll(discoveredWidTasks);
+        // Same task id in several .wid files is listed once.
+        Map<String, CustomTaskDescriptor> widTasksById = new LinkedHashMap<>();
+        for (List<CustomTaskDescriptor> tasks : discoveredWidTasksByResource.values()) {
+            for (CustomTaskDescriptor task : tasks) {
+                widTasksById.put(task.id(), task);
+            }
+        }
+        all.addAll(widTasksById.values());
         return Collections.unmodifiableList(all);
     }
 

@@ -111,7 +111,7 @@ public final class RenameIdCommand implements ICommand {
         for (Element textEl : updatedTextNodes) {
             textEl.setTextContent(oldId);
         }
-        document.markDirty();
+        document.refreshDirtyState();
     }
 
     public int getUpdatedReferenceCount() {

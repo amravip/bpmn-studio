@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?eclipse version="3.4"?>
 <plugin>
+   <!-- The supported entry point. A runtime contributes everything through its ITargetRuntime class. -->
    <extension-point id="targetRuntime" name="BPMN Studio Target Runtime" schema="schema/targetRuntime.exsd"/>
-   <extension-point id="modelExtension" name="BPMN Studio Model Extension" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="modelEnablement" name="BPMN Studio Model Enablement" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="paletteContribution" name="BPMN Studio Palette Contribution" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="customTask" name="BPMN Studio Custom Task" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="propertyProvider" name="BPMN Studio Property Provider" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="diagramBehavior" name="BPMN Studio Diagram Behavior" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="validator" name="BPMN Studio Runtime Validator" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="quickFix" name="BPMN Studio Quick Fix Provider" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="resourceResolver" name="BPMN Studio Resource Resolver" schema="schema/extensionGeneric.exsd"/>
-   <extension-point id="importExport" name="BPMN Studio Import/Export Transformer" schema="schema/extensionGeneric.exsd"/>
+
+   <!-- Reserved for future use. BPMN Studio does not read these yet, so contributions to them have no effect.
+        Use the ITargetRuntime method named in docs/RUNTIME-EXTENSIONS.md instead. The ids are kept so that
+        they stay available and existing plug-in descriptors keep resolving. -->
+   <extension-point id="modelExtension" name="BPMN Studio Model Extension (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="modelEnablement" name="BPMN Studio Model Enablement (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="paletteContribution" name="BPMN Studio Palette Contribution (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="customTask" name="BPMN Studio Custom Task (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="propertyProvider" name="BPMN Studio Property Provider (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="diagramBehavior" name="BPMN Studio Diagram Behavior (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="validator" name="BPMN Studio Runtime Validator (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="quickFix" name="BPMN Studio Quick Fix Provider (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="resourceResolver" name="BPMN Studio Resource Resolver (reserved)" schema="schema/extensionGeneric.exsd"/>
+   <extension-point id="importExport" name="BPMN Studio Import/Export Transformer (reserved)" schema="schema/extensionGeneric.exsd"/>
 </plugin>

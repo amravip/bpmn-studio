@@ -1,7 +1,6 @@
 package com.bpmnstudio.core.command;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
@@ -33,7 +32,8 @@ public final class CommandStack {
         if (commands == null || commands.isEmpty()) {
             return;
         }
-        execute(new CompoundCommand(label, commands));
+        // CompositeCommand rolls back already-applied children if one of them fails.
+        execute(new CompositeCommand(label, commands));
     }
 
     public boolean canUndo() {
@@ -97,35 +97,6 @@ public final class CommandStack {
     private void fireChanged() {
         for (Listener listener : listeners) {
             listener.onCommandStackChanged(this);
-        }
-    }
-
-    private static final class CompoundCommand implements ICommand {
-        private final String label;
-        private final List<ICommand> children;
-
-        private CompoundCommand(String label, List<ICommand> children) {
-            this.label = label;
-            this.children = new ArrayList<>(children);
-        }
-
-        @Override
-        public String getLabel() {
-            return label;
-        }
-
-        @Override
-        public void execute() {
-            for (ICommand c : children) {
-                c.execute();
-            }
-        }
-
-        @Override
-        public void undo() {
-            for (int i = children.size() - 1; i >= 0; i--) {
-                children.get(i).undo();
-            }
         }
     }
 }

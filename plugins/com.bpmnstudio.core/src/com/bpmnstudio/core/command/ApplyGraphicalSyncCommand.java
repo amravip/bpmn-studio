@@ -14,7 +14,6 @@ public final class ApplyGraphicalSyncCommand implements ICommand {
     private final BpmnDocument document;
     private final String rendererXml;
     private String previousXml;
-    private boolean previouslyDirty;
 
     public ApplyGraphicalSyncCommand(BpmnDocument document, String rendererXml) {
         this.document = Objects.requireNonNull(document);
@@ -31,7 +30,6 @@ public final class ApplyGraphicalSyncCommand implements ICommand {
         try {
             if (previousXml == null) {
                 previousXml = document.toXmlString();
-                previouslyDirty = document.isDirty();
             }
             document.applyGraphicalXmlUpdate(rendererXml);
         } catch (IOException e) {
@@ -45,7 +43,7 @@ public final class ApplyGraphicalSyncCommand implements ICommand {
             return;
         }
         try {
-            document.restoreXmlSnapshot(previousXml, previouslyDirty);
+            document.restoreXmlSnapshot(previousXml, false);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -289,13 +289,13 @@ public class PropertyEditingTest {
     void boundaryCancelActivityFalseWritesAttributeAndTrueRemovesIt() throws IOException {
         BpmnDocument doc = BpmnDocument.fromString(FIXTURE);
         CommandStack stack = new CommandStack();
-        BooleanField cancel = (BooleanField) field(sections(doc, "Boundary_1"), "boundary", "Cancel activity");
+        BooleanField cancel = (BooleanField) field(sections(doc, "Boundary_1"), "boundary", "Interrupting");
         assertTrue(cancel.value().get(), "absent cancelActivity reads as true");
 
         String after = roundTrip(doc, stack, cancel.setter().apply(false));
         assertTrue(after.contains("cancelActivity=\"false\""), after);
 
-        BooleanField cancelAgain = (BooleanField) field(sections(doc, "Boundary_1"), "boundary", "Cancel activity");
+        BooleanField cancelAgain = (BooleanField) field(sections(doc, "Boundary_1"), "boundary", "Interrupting");
         stack.execute(cancelAgain.setter().apply(true));
         assertFalse(doc.toXmlString().contains("cancelActivity"), "true is the default and is not written");
         assertNoSchemaErrors(doc);

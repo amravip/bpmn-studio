@@ -11,6 +11,7 @@ import static com.bpmnstudio.runtime.activitifamily.FamilyXml.putQAttr;
 import static com.bpmnstudio.runtime.activitifamily.FamilyXml.qAttr;
 import static com.bpmnstudio.runtime.activitifamily.FamilyXml.setText;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.BpmnXml;
 import com.bpmnstudio.core.properties.Choice;
 import com.bpmnstudio.core.properties.ElementEditCommand;
+import com.bpmnstudio.core.properties.ExpressionFeedback;
 import com.bpmnstudio.core.properties.ExtensionElements;
 import com.bpmnstudio.core.properties.PropertyField;
 import com.bpmnstudio.core.properties.PropertyField.BooleanField;
@@ -39,7 +41,9 @@ import com.bpmnstudio.core.properties.PropertyField.NestedTable;
 import com.bpmnstudio.core.properties.PropertyField.Row;
 import com.bpmnstudio.core.properties.PropertyField.TableField;
 import com.bpmnstudio.core.properties.PropertyField.TextField;
+import com.bpmnstudio.core.properties.PropertyField.TextHints;
 import com.bpmnstudio.core.properties.PropertySection;
+import com.bpmnstudio.core.properties.TimerExpressions;
 
 /**
  * Builds the Activiti/Flowable property sections for one element. Sections are rebuilt on every refresh
@@ -65,6 +69,10 @@ final class ActivitiFamilySections {
             "errorVariableTransient", "calledElementType", "sameDeployment", "fallbackToDefaultTenant",
             "processInstanceName", "idVariableName", "completeAsync");
 
+    /** Built-in task fields that hold a true/false flag. Blank, "true" and "false" show as a checkbox. */
+    private static final Set<String> BOOLEAN_BUILTINS = Set.of("wait", "redirectError", "cleanEnv",
+            "disallowRedirects", "ignoreException", "saveRequestVariables", "saveResponseParameters",
+            "saveResponseParametersTransient", "saveResponseVariableAsJson");
     static final List<String> MAIL_FIELDS = List.of("to", "from", "subject", "cc", "bcc", "charset", "html",
             "text", "htmlVar", "textVar", "ignoreException", "exceptionVariableName");
     static final List<String> SHELL_FIELDS = List.of("command", "arg1", "arg2", "arg3", "arg4", "arg5", "wait",
@@ -76,6 +84,8 @@ final class ActivitiFamilySections {
 
     private static final Set<String> IMPL_ATTRS = Set.of("class", "delegateExpression", "expression", "type", "topic");
     private static final Set<String> IMPL_RESERVED = Set.of("", "class", "delegateExpression", "expression");
+    /** Expression fields: monospace, with the unbalanced-brace check. */
+    private static final TextHints EXPRESSION_HINTS = new TextHints(0, true, ExpressionFeedback::braces);
     private static final List<String> EXEC_EVENTS_FOR_NODES = List.of("start", "end");
     private static final List<String> TASK_EVENTS = List.of("create", "assignment", "complete", "delete");
     private static final Function<Element, Element> SELF = e -> e;
@@ -236,13 +246,13 @@ final class ActivitiFamilySections {
         if (type.isBlank() || "delegateExpression".equals(type)) {
             f.add(text(SELF, "Delegate expression", "Bean expression, for example ${myDelegate}.",
                     "delegateExpression", true, false, null, implSetter("delegateExpression",
-                            "Set delegate expression")));
+                            "Set delegate expression")).withHints(EXPRESSION_HINTS));
         }
         if (type.isBlank() || "expression".equals(type)) {
             f.add(text(SELF, "Expression", "Value or method expression delimited by ${...} or #{...}. Examples: "
                     + "#{orderService.approve(execution)} (method call, receives the execution) or "
                     + "${calculator.total} (bean property). Must not be empty.", "expression",
-                    true, false, null, implSetter("expression", "Set expression")));
+                    true, false, null, implSetter("expression", "Set expression")).withHints(EXPRESSION_HINTS));
         }
         if (d.flowable() && "external-worker".equals(type)) {
             f.add(text(SELF, "Topic", "External worker topic.", "topic", true, false, "Set topic"));
@@ -250,7 +260,7 @@ final class ActivitiFamilySections {
         f.add(text(SELF, "Result variable", "Variable that receives the result.", "resultVariableName", true, false,
                 "Set result variable"));
         f.add(text(SELF, "Skip expression", "Expression that skips the task when true.", "skipExpression", true,
-                false, "Set skip expression"));
+                false, "Set skip expression").withHints(EXPRESSION_HINTS));
         if (d.flowable()) {
             f.add(bool(SELF, "Triggerable", "Wait for a signal before continuing.", "triggerable", true, false,
                     "Set triggerable"));
@@ -279,8 +289,16 @@ final class ActivitiFamilySections {
     private PropertySection builtinSection(String type) {
         List<PropertyField> f = new ArrayList<>();
         for (String name : builtinFields(type, d)) {
+            String tip = "Built-in " + type + " field '" + name + "'.";
+            String value = readBuiltin(live(), name);
+            // Engine flags become checkboxes unless the value is an expression, which must stay editable as text.
+            if (BOOLEAN_BUILTINS.contains(name) && (value.isBlank() || "true".equals(value) || "false".equals(value))) {
+                f.add(new BooleanField(name, tip, () -> "true".equals(readBuiltin(live(), name)),
+                        v -> writeBuiltin(name, Boolean.TRUE.equals(v) ? "true" : "")));
+                continue;
+            }
             boolean multi = "text".equals(name) || "html".equals(name) || "requestBody".equals(name);
-            f.add(new TextField(name, "Built-in " + type + " field '" + name + "'.", multi,
+            f.add(new TextField(name, tip, multi,
                     () -> readBuiltin(live(), name), v -> writeBuiltin(name, v)));
         }
         String title = switch (type) {
@@ -713,15 +731,17 @@ final class ActivitiFamilySections {
     private PropertySection userTaskSection() {
         List<PropertyField> f = new ArrayList<>(List.of(
                 text(SELF, "Assignee", "User who owns the task; supports expressions.", "assignee", true, false,
-                        "Set assignee"),
+                        "Set assignee").withHints(EXPRESSION_HINTS),
                 text(SELF, "Candidate users", "Comma-separated candidate users.", "candidateUsers", true, false,
                         "Set candidate users"),
                 text(SELF, "Candidate groups", "Comma-separated candidate groups.", "candidateGroups", true, false,
                         "Set candidate groups"),
                 text(SELF, "Owner", "Owner of the task.", "owner", true, false, "Set owner"),
-                text(SELF, "Priority", "Task priority (integer).", "priority", true, false, "Set priority"),
+                text(SELF, "Priority", "Task priority (integer).", "priority", true, false, "Set priority")
+                        .withHints(new TextHints(0, false, ExpressionFeedback::wholeNumberOrExpression)),
                 text(SELF, "Due date", "Date, ISO-8601 timestamp or duration such as PT30M.", "dueDate", true,
-                        false, "Set due date"),
+                        false, "Set due date").withHints(new TextHints(0, true,
+                                v -> TimerExpressions.checkOptionalDateOrDuration(v, Clock.systemDefaultZone()))),
                 text(SELF, "Business calendar", "Business calendar used for due dates.", "businessCalendarName",
                         true, false, "Set business calendar"),
                 text(SELF, "Category", "Task category.", "category", true, false, "Set category"),
@@ -733,8 +753,17 @@ final class ActivitiFamilySections {
                     false, "Set task id variable"));
             f.add(text(SELF, "Task completer variable", "Variable that receives the completer.",
                     "taskCompleterVariableName", true, false, "Set task completer variable"));
-            f.add(text(SELF, "Form field validation", "Validate form fields on completion.",
-                    "formFieldValidation", true, false, "Set form field validation"));
+            // A checkbox for true/false/blank; an expression value stays editable as text so it is never lost.
+            Element self = scopeOf(SELF);
+            String ffv = self == null ? "" : norm(read(self, "formFieldValidation", true));
+            if (ffv.isEmpty() || "true".equals(ffv) || "false".equals(ffv)) {
+                f.add(bool(SELF, "Form field validation", "Validate form fields on completion.",
+                        "formFieldValidation", true, false, "Set form field validation"));
+            } else {
+                f.add(text(SELF, "Form field validation", "Validate form fields on completion; true, false or "
+                        + "an expression.", "formFieldValidation", true, false, "Set form field validation")
+                        .withHints(EXPRESSION_HINTS));
+            }
         }
         return sec("userTask", "User task", f.toArray(PropertyField[]::new));
     }
@@ -866,7 +895,7 @@ final class ActivitiFamilySections {
                         }
                         ExtensionElements.replaceVendorGroup(e, olds, out);
                     });
-                });
+                }, new TextHints(0, false, TimerExpressions::checkRetryCycle));
     }
 
     // ================================================================ multi-instance, call activity, timer
@@ -875,7 +904,7 @@ final class ActivitiFamilySections {
         Function<Element, Element> loop = child("multiInstanceLoopCharacteristics");
         return sec("multiInstance", "Multi-instance",
                 text(loop, "Collection", "Expression for the collection to iterate, for example ${items}.",
-                        "collection", true, false, "Set collection"),
+                        "collection", true, false, "Set collection").withHints(EXPRESSION_HINTS),
                 text(loop, "Element variable", "Variable that receives each element.", "elementVariable", true,
                         false, "Set element variable"),
                 text(loop, "Element index variable", "Variable that receives the loop index.",
@@ -970,7 +999,8 @@ final class ActivitiFamilySections {
                 false, "Set business calendar"));
         if (cycle.apply(live()) != null) {
             f.add(text(cycle, "End date", "Stop a cycle timer at this date.", "endDate", true, false,
-                    "Set timer end date"));
+                    "Set timer end date").withHints(new TextHints(0, false,
+                            v -> TimerExpressions.checkOptionalDate(v, Clock.systemDefaultZone()))));
         }
         return sec("timer", "Timer extensions", f.toArray(PropertyField[]::new));
     }

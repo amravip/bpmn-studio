@@ -11,6 +11,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.PropertyField.Feedback;
+import com.bpmnstudio.core.properties.TimerExpressions;
 import com.bpmnstudio.core.xml.BpmnNamespaces;
 
 /**
@@ -23,6 +25,12 @@ public final class CoreBpmnValidator implements IBpmnValidator {
             "businessRuleTask", "sendTask", "receiveTask", "callActivity",
             "subProcess", "transaction", "adHocSubProcess"
     );
+
+    private static final Set<String> TIMER_VALUE_TYPES = Set.of("timeDate", "timeDuration", "timeCycle");
+
+    /** Gateway types that take a default flow (BPMN 2.0.2 tExclusiveGateway, tInclusiveGateway, tComplexGateway). */
+    private static final Set<String> DEFAULT_GATEWAY_TYPES = Set.of(
+            "exclusiveGateway", "inclusiveGateway", "complexGateway");
 
     private static final Set<String> FLOW_NODE_TYPES = Set.of(
             "task", "userTask", "serviceTask", "scriptTask", "manualTask",
@@ -200,6 +208,50 @@ public final class CoreBpmnValidator implements IBpmnValidator {
                 }
             }
 
+            // Engines ignore conditions on the default flow and on parallel and event-based gateway branches, so
+            // these are warnings. The missing default on an exclusive gateway is INFO: it is only a risk at run time.
+            if (DEFAULT_GATEWAY_TYPES.contains(localName) && el.hasAttribute("default")) {
+                String defaultFlowId = el.getAttribute("default");
+                Element defaultFlow = byId.get(defaultFlowId);
+                if (defaultFlow != null && "sequenceFlow".equals(defaultFlow.getLocalName())
+                        && id.equals(defaultFlow.getAttribute("sourceRef"))
+                        && hasChildLocalName(defaultFlow, "conditionExpression")) {
+                    issues.add(ValidationIssue.warning(
+                            "core.gateway.defaultHasCondition",
+                            ValidationCategory.BPMN_SEMANTIC,
+                            defaultFlowId,
+                            "Sequence flow '" + defaultFlowId + "' is the default flow of '" + id
+                                    + "' and also has a condition. The engine ignores the condition on the default flow."));
+                }
+            }
+            if ("parallelGateway".equals(localName) || "eventBasedGateway".equals(localName)) {
+                String kind = "parallelGateway".equals(localName) ? "parallel" : "event-based";
+                for (Element outFlow : outgoingByNode.getOrDefault(id, List.of())) {
+                    if (hasChildLocalName(outFlow, "conditionExpression")) {
+                        String outId = outFlow.getAttribute("id");
+                        issues.add(ValidationIssue.warning(
+                                "core.gateway.conditionIgnored",
+                                ValidationCategory.BPMN_SEMANTIC,
+                                outId,
+                                "Sequence flow '" + outId + "' leaves " + kind + " gateway '" + id
+                                        + "', which ignores conditions. Remove the condition, or use an exclusive or"
+                                        + " inclusive gateway."));
+                    }
+                }
+            }
+            if ("exclusiveGateway".equals(localName) && el.getAttribute("default").isBlank()) {
+                List<Element> outs = outgoingByNode.getOrDefault(id, List.of());
+                if (outs.size() > 1 && outs.stream().allMatch(f -> hasChildLocalName(f, "conditionExpression"))) {
+                    issues.add(ValidationIssue.info(
+                            "core.gateway.noDefault",
+                            ValidationCategory.BPMN_SEMANTIC,
+                            id,
+                            "Exclusive gateway '" + id + "' has no default flow. If no condition is true at run time,"
+                                    + " the engine throws an error.",
+                            null));
+                }
+            }
+
             if ("exclusiveGateway".equals(localName) || "inclusiveGateway".equals(localName)) {
                 List<Element> outs = outgoingByNode.getOrDefault(id, List.of());
                 if (outs.size() > 1) {
@@ -249,7 +301,44 @@ public final class CoreBpmnValidator implements IBpmnValidator {
                     "generateDiagramLayout"));
         }
 
+        // 7. Timer definitions: a timer needs a value, and the value must read as a date, duration or cycle
+        for (Element def : document.getElementsByBpmnLocalName("timerEventDefinition")) {
+            Node owner = def.getParentNode();
+            String eventId = owner instanceof Element ev ? ev.getAttribute("id") : "";
+            List<Element> values = timerValues(def);
+            boolean anyValue = values.stream().anyMatch(v -> !v.getTextContent().isBlank());
+            if (!anyValue) {
+                issues.add(ValidationIssue.warning(
+                        "core.timer.empty",
+                        ValidationCategory.BPMN_SEMANTIC,
+                        eventId,
+                        "Timer event '" + eventId + "' has no timer value. The engine rejects a timer without one."));
+                continue;
+            }
+            for (Element value : values) {
+                Feedback feedback = TimerExpressions.check(value.getLocalName(), value.getTextContent());
+                if (feedback.level() == Feedback.Level.ERROR) {
+                    issues.add(ValidationIssue.error(
+                            "core.timer.invalid",
+                            ValidationCategory.BPMN_SEMANTIC,
+                            eventId,
+                            "Timer event '" + eventId + "': " + feedback.message()));
+                }
+            }
+        }
+
         return issues;
+    }
+
+    private static List<Element> timerValues(Element timerDefinition) {
+        List<Element> out = new ArrayList<>();
+        for (Node c = timerDefinition.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof Element e && BpmnNamespaces.BPMN2.equals(e.getNamespaceURI())
+                    && TIMER_VALUE_TYPES.contains(e.getLocalName())) {
+                out.add(e);
+            }
+        }
+        return out;
     }
 
     private static Element findEnclosingContainer(Element element) {

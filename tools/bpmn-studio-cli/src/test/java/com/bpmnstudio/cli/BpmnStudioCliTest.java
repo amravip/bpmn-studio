@@ -160,7 +160,7 @@ class BpmnStudioCliTest {
 
         CliTestSupport.Result r = run("validate", "--format", "json", copy.toString());
         JsonNode files = new ObjectMapper().readTree(r.stdout()).get("files");
-        assertEquals(4, files.size(), r.stdout());
+        assertEquals(5, files.size(), r.stdout());
         List<String> paths = java.util.stream.StreamSupport.stream(files.spliterator(), false)
                 .map(n -> n.get("path").asText()).collect(Collectors.toList());
         assertFalse(paths.stream().anyMatch(p -> p.contains("ignored")), paths.toString());

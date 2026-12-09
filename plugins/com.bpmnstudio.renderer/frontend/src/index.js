@@ -63,6 +63,24 @@ function createModeler(dark) {
 
   const eventBus = instance.get('eventBus');
 
+  // Undo/redo belong to the host's CommandStack (it also holds property edits). Consume the shortcuts before
+  // bpmn-js's own keyboard bindings, which would undo only the canvas stack and report the result as a new edit.
+  // Returning anything but undefined stops propagation in diagram-js, so unhandled keys must return nothing.
+  instance.get('keyboard').addListener(2000, ({ keyEvent }) => {
+    if (instance !== modeler || !(keyEvent.ctrlKey || keyEvent.metaKey)) {
+      return;
+    }
+    const key = String(keyEvent.key || '').toLowerCase();
+    if (key === 'z' && !keyEvent.shiftKey) {
+      notifyHost('undoRequested', {});
+      return true;
+    }
+    if (key === 'y' || (key === 'z' && keyEvent.shiftKey)) {
+      notifyHost('redoRequested', {});
+      return true;
+    }
+  });
+
   // The grid module re-shows the grid on diagram.init; re-apply the host's choice after every import.
   eventBus.on('import.done', () => applyGridVisibility(instance));
   applyGridVisibility(instance);
@@ -107,6 +125,75 @@ function createModeler(dark) {
 }
 
 let modeler = createModeler(false);
+
+// New custom tasks are placed in free space near the middle of the view. Candidate boxes form a grid (130 px across,
+// 110 px down) searched outward from the centre. A box must keep a 10 px margin from every shape, and a box inside
+// the visible viewbox is preferred over one outside it.
+const NEW_SHAPE_WIDTH = 100;
+const NEW_SHAPE_HEIGHT = 80;
+const SPOT_MARGIN = 10;
+const SPOT_STEP_X = 130;
+const SPOT_STEP_Y = 110;
+const SPOT_RING = 12;
+
+function freeSpotCentre(canvas) {
+  const viewbox = canvas.viewbox();
+  const left = viewbox.x + viewbox.width / 2 - NEW_SHAPE_WIDTH / 2;
+  const top = viewbox.y + viewbox.height / 2 - NEW_SHAPE_HEIGHT / 2;
+  // Shapes have sizes; the root element and connections, labels included, do not count as obstacles.
+  const occupied = modeler.get('elementRegistry').filter((el) =>
+    el.parent && el.width !== undefined && el.height !== undefined && !el.waypoints && !el.labelTarget);
+  const offsets = [];
+  for (let i = -SPOT_RING; i <= SPOT_RING; i++) {
+    for (let j = -SPOT_RING; j <= SPOT_RING; j++) {
+      offsets.push({ i, j });
+    }
+  }
+  const distance = (o) => (o.i * SPOT_STEP_X) ** 2 + (o.j * SPOT_STEP_Y) ** 2;
+  offsets.sort((a, b) => distance(a) - distance(b));
+  const free = (box) => !occupied.some((s) =>
+    box.x < s.x + s.width + SPOT_MARGIN && box.x + NEW_SHAPE_WIDTH + SPOT_MARGIN > s.x &&
+    box.y < s.y + s.height + SPOT_MARGIN && box.y + NEW_SHAPE_HEIGHT + SPOT_MARGIN > s.y);
+  const inside = (box) => box.x >= viewbox.x && box.y >= viewbox.y &&
+    box.x + NEW_SHAPE_WIDTH <= viewbox.x + viewbox.width && box.y + NEW_SHAPE_HEIGHT <= viewbox.y + viewbox.height;
+  const boxes = offsets.map((o) => ({ x: left + o.i * SPOT_STEP_X, y: top + o.j * SPOT_STEP_Y }));
+  const candidates = boxes.filter(free);
+  const best = candidates.find(inside) || candidates[0] || boxes[0];
+  // modeling.createShape takes the centre of the new shape.
+  return { x: Math.round(best.x + NEW_SHAPE_WIDTH / 2), y: Math.round(best.y + NEW_SHAPE_HEIGHT / 2) };
+}
+
+// Fits the diagram into the part of the canvas the floating palette does not cover. Plain 'fit-viewport' centres
+// on the whole canvas, which hides shapes near the left edge (often the start event) under the palette.
+const FIT_PADDING = 20;
+
+function fitToView(canvas) {
+  canvas.zoom('fit-viewport', 'auto');
+  const container = canvas.getContainer();
+  const palette = container && container.querySelector('.djs-palette');
+  if (!palette || palette.offsetParent === null) {
+    return;
+  }
+  const reserved = Math.max(0, palette.getBoundingClientRect().right - container.getBoundingClientRect().left)
+    + FIT_PADDING;
+  const { inner, outer } = canvas.viewbox();
+  if (!inner || !outer || !inner.width || !inner.height) {
+    return;
+  }
+  const availW = outer.width - reserved - FIT_PADDING;
+  const availH = outer.height - 2 * FIT_PADDING;
+  if (availW <= 0 || availH <= 0) {
+    return;
+  }
+  // Like 'auto': shrink to fit, but never enlarge beyond 100 %.
+  const scale = Math.min(1, availW / inner.width, availH / inner.height);
+  canvas.viewbox({
+    x: inner.x - (reserved + (availW - inner.width * scale) / 2) / scale,
+    y: inner.y - ((outer.height - inner.height * scale) / 2) / scale,
+    width: outer.width / scale,
+    height: outer.height / scale
+  });
+}
 
 function applyMarkers(markers) {
   const overlays = modeler.get('overlays');
@@ -261,8 +348,10 @@ window.BpmnStudioHost = {
           modeler.get('selection').select(toSelect);
         }
       } else {
-        canvas.zoom('fit-viewport', 'auto');
+        fitToView(canvas);
       }
+      // Markers that arrived before the import finished were applied to the previous diagram; re-apply them.
+      applyMarkers(lastMarkers);
       notifyHost('imported', { warnings: result.warnings || [] });
       return JSON.stringify({ ok: true, warnings: (result.warnings || []).length });
     } catch (err) {
@@ -320,7 +409,7 @@ window.BpmnStudioHost = {
     }
   },
 
-  addCustomTask(bpmnLocalName, label) {
+  async addCustomTask(bpmnLocalName, label) {
     if (readOnlyMode) return null;
     try {
       const elementFactory = modeler.get('elementFactory');
@@ -339,16 +428,20 @@ window.BpmnStudioHost = {
       };
       const bpmnType = typeMap[bpmnLocalName] || 'bpmn:Task';
       const shape = elementFactory.createShape({ type: bpmnType });
-      const viewbox = canvas.viewbox();
-      const pos = {
-        x: Math.round(viewbox.x + viewbox.width / 2),
-        y: Math.round(viewbox.y + viewbox.height / 2)
-      };
-      const created = modeling.createShape(shape, pos, root);
+      const created = modeling.createShape(shape, freeSpotCentre(canvas), root);
       if (label) {
         modeling.updateProperties(created, { name: label });
       }
       modeler.get('selection').select(created);
+      canvas.scrollToElement(created);
+      // The host applies runtime defaults by element id, so the new element must reach the Java document first.
+      // Send the diagram now instead of waiting for the debounced diagramChanged, which would arrive too late.
+      if (changeDebounceTimer) {
+        clearTimeout(changeDebounceTimer);
+        changeDebounceTimer = null;
+      }
+      const { xml } = await modeler.saveXML({ format: true });
+      notifyHost('diagramChanged', { xml });
       notifyHost('customTaskCreated', { id: created.id, name: label || '' });
       return created.id;
     } catch (err) {
@@ -360,7 +453,7 @@ window.BpmnStudioHost = {
   zoom(action) {
     const canvas = modeler.get('canvas');
     if (action === 'fit') {
-      canvas.zoom('fit-viewport', 'auto');
+      fitToView(canvas);
     } else if (action === 'in') {
       canvas.zoom(canvas.zoom() * 1.2);
     } else if (action === 'out') {

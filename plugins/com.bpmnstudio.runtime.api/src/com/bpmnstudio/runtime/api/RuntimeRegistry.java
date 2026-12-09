@@ -10,7 +10,9 @@ import java.util.Optional;
 import org.eclipse.core.runtime.IConfigurationElement;
 import org.eclipse.core.runtime.IExtensionRegistry;
 import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Platform;
+import org.eclipse.core.runtime.Status;
 
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.validation.BpmnSchemaValidator;
@@ -92,6 +94,11 @@ public final class RuntimeRegistry {
 
     public synchronized void register(ITargetRuntime runtime) {
         if (runtime != null && runtime.getId() != null && !runtime.getId().isBlank()) {
+            if (runtimes.containsKey(runtime.getId())) {
+                // Replacing silently would change the behaviour of every open editor; keep the first registration.
+                logWarning("Duplicate BPMN runtime id '" + runtime.getId() + "' ignored; keeping the first registration");
+                return;
+            }
             runtimes.put(runtime.getId(), runtime);
         }
     }
@@ -225,6 +232,17 @@ public final class RuntimeRegistry {
             }
         } catch (Throwable ignored) {
             System.err.println("[BPMN Studio] " + msg + ": " + t);
+        }
+    }
+
+    private static void logWarning(String msg) {
+        try {
+            ILog log = Platform.getLog(RuntimeRegistry.class);
+            if (log != null) {
+                log.log(new Status(IStatus.WARNING, "com.bpmnstudio.runtime.api", msg));
+            }
+        } catch (Throwable ignored) {
+            System.err.println("[BPMN Studio] " + msg);
         }
     }
 }

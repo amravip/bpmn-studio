@@ -80,7 +80,7 @@ public final class SetDocumentationCommand implements ICommand {
             }
             docEl.setTextContent(previousText != null ? previousText : "");
         }
-        document.markDirty();
+        document.refreshDirtyState();
     }
 
     private static Element findDocumentation(Element parent) {

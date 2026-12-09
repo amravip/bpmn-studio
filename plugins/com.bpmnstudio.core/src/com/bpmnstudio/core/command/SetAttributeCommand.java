@@ -21,7 +21,6 @@ public final class SetAttributeCommand implements ICommand {
 
     private boolean hadPrevious;
     private String previousValue;
-    private boolean wasDirty;
 
     public SetAttributeCommand(BpmnDocument document, String elementId, String attributeName, String newValue) {
         this(document, elementId, null, attributeName, attributeName, newValue);
@@ -48,7 +47,6 @@ public final class SetAttributeCommand implements ICommand {
         if (el == null) {
             throw new IllegalStateException("Element not found: " + elementId);
         }
-        wasDirty = document.isDirty();
         if (namespaceUri != null && !namespaceUri.isBlank()) {
             ensureNamespaceDeclared(document.getDefinitionsElement(), qualifiedName, namespaceUri);
             hadPrevious = el.hasAttributeNS(namespaceUri, localName);
@@ -89,9 +87,7 @@ public final class SetAttributeCommand implements ICommand {
                 el.removeAttribute(qualifiedName);
             }
         }
-        if (!wasDirty) {
-            // Note: keeping dirty flag conservative if prior state cannot guarantee byte identity
-        }
+        document.refreshDirtyState();
     }
 
     private static void ensureNamespaceDeclared(Element root, String qName, String nsUri) {

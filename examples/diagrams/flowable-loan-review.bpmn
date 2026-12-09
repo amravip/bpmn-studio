@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sample Flowable process for BPMN Studio. Public example content only.
+  Shows Java wiring (delegate expression, class with fields), gateway conditions with a default flow,
+  a user task with a due date and a timer boundary event.
+-->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             id="Definitions_LoanReview"
+             targetNamespace="http://example.com/bpmn/loan-review">
+  <process id="loanReview" name="Loan review" isExecutable="true">
+    <startEvent id="Start_Application" name="Application received"/>
+    <serviceTask id="Task_Score" name="Score applicant"
+                 flowable:delegateExpression="${creditScoringDelegate}"
+                 flowable:resultVariableName="score" flowable:async="true"/>
+    <exclusiveGateway id="Gw_Score" name="Score OK?" default="Flow_Manual"/>
+    <serviceTask id="Task_Approve" name="Approve automatically" flowable:class="com.example.loan.AutoApproveDelegate">
+      <extensionElements>
+        <flowable:field name="channel">
+          <flowable:string>online</flowable:string>
+        </flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <userTask id="Task_Review" name="Review application" flowable:candidateGroups="underwriters"
+              flowable:dueDate="PT8H" flowable:priority="60"/>
+    <boundaryEvent id="Timer_Escalate" name="8 hours" attachedToRef="Task_Review" cancelActivity="false">
+      <timerEventDefinition>
+        <timeDuration>PT8H</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <serviceTask id="Task_Notify" name="Notify team lead" flowable:type="mail">
+      <extensionElements>
+        <flowable:field name="to">
+          <flowable:string>team-lead@example.com</flowable:string>
+        </flowable:field>
+        <flowable:field name="subject">
+          <flowable:string>Loan review overdue</flowable:string>
+        </flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <endEvent id="End_Done" name="Decision made"/>
+    <endEvent id="End_Notified" name="Lead notified"/>
+    <sequenceFlow id="Flow_1" sourceRef="Start_Application" targetRef="Task_Score"/>
+    <sequenceFlow id="Flow_2" sourceRef="Task_Score" targetRef="Gw_Score"/>
+    <sequenceFlow id="Flow_Auto" name="Score 700+" sourceRef="Gw_Score" targetRef="Task_Approve">
+      <conditionExpression xsi:type="tFormalExpression">${score >= 700}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="Flow_Manual" name="Otherwise" sourceRef="Gw_Score" targetRef="Task_Review"/>
+    <sequenceFlow id="Flow_3" sourceRef="Task_Approve" targetRef="End_Done"/>
+    <sequenceFlow id="Flow_4" sourceRef="Task_Review" targetRef="End_Done"/>
+    <sequenceFlow id="Flow_5" sourceRef="Timer_Escalate" targetRef="Task_Notify"/>
+    <sequenceFlow id="Flow_6" sourceRef="Task_Notify" targetRef="End_Notified"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram_LoanReview">
+    <bpmndi:BPMNPlane id="Plane_LoanReview" bpmnElement="loanReview">
+      <bpmndi:BPMNShape id="Start_Application_di" bpmnElement="Start_Application">
+        <dc:Bounds x="152" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="133" y="225" width="75" height="27"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Score_di" bpmnElement="Task_Score">
+        <dc:Bounds x="240" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_Score_di" bpmnElement="Gw_Score" isMarkerVisible="true">
+        <dc:Bounds x="395" y="175" width="50" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="393" y="151" width="54" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Approve_di" bpmnElement="Task_Approve">
+        <dc:Bounds x="510" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Review_di" bpmnElement="Task_Review">
+        <dc:Bounds x="510" y="310" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Timer_Escalate_di" bpmnElement="Timer_Escalate">
+        <dc:Bounds x="562" y="372" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="604" y="410" width="40" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Notify_di" bpmnElement="Task_Notify">
+        <dc:Bounds x="650" y="450" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Done_di" bpmnElement="End_Done">
+        <dc:Bounds x="702" y="182" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="685" y="160" width="70" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Notified_di" bpmnElement="End_Notified">
+        <dc:Bounds x="822" y="472" width="36" height="36"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="806" y="515" width="70" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="188" y="200"/><di:waypoint x="240" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="340" y="200"/><di:waypoint x="395" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Auto_di" bpmnElement="Flow_Auto">
+        <di:waypoint x="445" y="200"/><di:waypoint x="510" y="200"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="446" y="182" width="60" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Manual_di" bpmnElement="Flow_Manual">
+        <di:waypoint x="420" y="225"/><di:waypoint x="420" y="350"/><di:waypoint x="510" y="350"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="428" y="330" width="52" height="14"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="610" y="200"/><di:waypoint x="702" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="610" y="350"/><di:waypoint x="720" y="350"/><di:waypoint x="720" y="218"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="580" y="408"/><di:waypoint x="580" y="490"/><di:waypoint x="650" y="490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="750" y="490"/><di:waypoint x="822" y="490"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

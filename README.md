@@ -11,7 +11,7 @@ A modern, offline-first, engine-independent OMG BPMN 2.0.2 graphical modeling pl
   - **Core Modeler** (`com.bpmnstudio.feature.core`) — works standalone with built-in Generic BPMN 2.0 profile.
   - **jBPM 7.74.1.Final** (`com.bpmnstudio.feature.jbpm`) — Drools namespaces, human tasks, data-only `.wid` parser, KIE validation, and quick fixes.
   - **Flowable** (`com.bpmnstudio.feature.flowable`) and **Activiti** (`com.bpmnstudio.feature.activiti`).
-  - **Runtime Extension SDK & Sample** (`com.bpmnstudio.feature.sdk`) — third-party `AcmeSampleRuntime` proving extensibility with zero core edits.
+  - **Runtime Extension SDK & Sample** (`com.bpmnstudio.feature.sdk`) — third-party `AcmeSampleRuntime` proving extensibility with zero core edits. See [docs/RUNTIME-EXTENSIONS.md](docs/RUNTIME-EXTENSIONS.md).
 
 ## Architecture & Validation Docs
 

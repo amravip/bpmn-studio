@@ -208,4 +208,59 @@ public class MinimalDiffSaveTest {
         BpmnDocument reparsed = BpmnDocument.load(bytes(out));
         assertEquals(value, reparsed.findElementById("validate").getAttribute("name"));
     }
+
+    private static final String UNDO_FIXTURE = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Def_Undo"
+                               targetNamespace="http://example.com/undo">
+              <bpmn2:process id="Proc_Undo" name="Order" isExecutable="true">
+                <bpmn2:startEvent id="Start_Undo"/>
+              </bpmn2:process>
+            </bpmn2:definitions>
+            """;
+
+    /** QA-001 regression: save, then undo, must serialize the undone state, not the saved bytes. */
+    @Test
+    void undoAfterSaveOfGraphicalEditSerializesTheUndoneState() throws Exception {
+        byte[] original = bytes(UNDO_FIXTURE);
+        BpmnDocument doc = BpmnDocument.load(original);
+        CommandStack stack = new CommandStack();
+        stack.execute(new com.bpmnstudio.core.command.ApplyGraphicalSyncCommand(
+                doc, UNDO_FIXTURE.replace("name=\"Order\"", "name=\"Edited\"")));
+        doc.markSaved(doc.toBytes());
+        assertFalse(doc.isDirty());
+
+        stack.undo();
+        String out = doc.toXmlString();
+        assertTrue(out.contains("name=\"Order\""), out);
+        assertFalse(out.contains("Edited"), out);
+        assertTrue(doc.isDirty(), "The undone state differs from the saved baseline and must be saved");
+    }
+
+    @Test
+    void undoAfterSaveOfAttributeEditSerializesTheUndoneState() throws Exception {
+        BpmnDocument doc = BpmnDocument.load(bytes(UNDO_FIXTURE));
+        CommandStack stack = new CommandStack();
+        stack.execute(new SetAttributeCommand(doc, "Proc_Undo", "name", "Edited"));
+        doc.markSaved(doc.toBytes());
+
+        stack.undo();
+        assertEquals("Order", doc.findElementById("Proc_Undo").getAttribute("name"));
+        assertTrue(doc.isDirty());
+        assertFalse(text(doc.toBytes()).contains("Edited"));
+    }
+
+    /** Edit, then undo without saving: the output must be byte-identical to the file that was opened. */
+    @Test
+    void undoWithoutSaveRestoresTheOriginalBytesExactly() throws Exception {
+        byte[] original = bytes(UNDO_FIXTURE);
+        BpmnDocument doc = BpmnDocument.load(original);
+        CommandStack stack = new CommandStack();
+        stack.execute(new com.bpmnstudio.core.command.ApplyGraphicalSyncCommand(
+                doc, UNDO_FIXTURE.replace("name=\"Order\"", "name=\"Edited\"")));
+        stack.undo();
+
+        assertFalse(doc.isDirty());
+        assertTrue(Arrays.equals(original, doc.toBytes()), "Undo back to the opened state must be byte-identical");
+    }
 }

@@ -2,11 +2,13 @@ package com.bpmnstudio.core.xml;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.w3c.dom.Attr;
@@ -90,6 +92,7 @@ public final class XmlPreservationMerger {
                 Element updEl = entry.getValue();
                 SourceFormatting.copyElementSource(origEl, updEl);
                 preserveUnknownAttributes(origEl, updEl);
+                preserveIdlessChildAttributes(origEl, updEl);
                 preserveExtensionElements(origEl, updEl, updatedDoc);
                 preserveCdataWrappers(origEl, updEl, updatedDoc);
                 preserveChildComments(origEl, updEl, updatedDoc);
@@ -182,27 +185,20 @@ public final class XmlPreservationMerger {
             return;
         }
 
-        // Merge any custom namespace child elements inside extensionElements that are missing in updated version
-        Set<String> existingKeys = new HashSet<>();
-        Node updChild = updExt.getFirstChild();
-        while (updChild != null) {
-            if (updChild.getNodeType() == Node.ELEMENT_NODE) {
-                existingKeys.add(extensionChildKey((Element) updChild));
-            }
-            updChild = updChild.getNextSibling();
+        // Multiset matching: two same-tag children without id/name (e.g. two executionListeners) must both survive,
+        // so each updated child consumes at most one original occurrence.
+        Map<String, Integer> remaining = new HashMap<>();
+        for (Element updChildEl : childElements(updExt)) {
+            remaining.merge(extensionChildKey(updChildEl), 1, Integer::sum);
         }
-
-        Node origChild = origExt.getFirstChild();
-        while (origChild != null) {
-            if (origChild.getNodeType() == Node.ELEMENT_NODE) {
-                Element origChildEl = (Element) origChild;
-                String key = extensionChildKey(origChildEl);
-                if (!existingKeys.contains(key)) {
-                    updExt.appendChild(updDoc.importNode(origChildEl, true));
-                    existingKeys.add(key);
-                }
+        for (Element origChildEl : childElements(origExt)) {
+            String key = extensionChildKey(origChildEl);
+            int count = remaining.getOrDefault(key, 0);
+            if (count > 0) {
+                remaining.put(key, count - 1);
+            } else {
+                updExt.appendChild(updDoc.importNode(origChildEl, true));
             }
-            origChild = origChild.getNextSibling();
         }
     }
 
@@ -211,7 +207,70 @@ public final class XmlPreservationMerger {
         String local = el.getLocalName() != null ? el.getLocalName() : el.getNodeName();
         String nameAttr = el.getAttribute("name");
         String idAttr = el.getAttribute("id");
-        return ns + "|" + local + "|" + idAttr + "|" + nameAttr;
+        if (!idAttr.isBlank() || !nameAttr.isBlank()) {
+            return ns + "|" + local + "|" + idAttr + "|" + nameAttr;
+        }
+        // Without id or name, fall back to a fingerprint of the attributes and text (namespace declarations excluded).
+        List<String> attrs = new ArrayList<>();
+        NamedNodeMap attributes = el.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++) {
+            Attr attr = (Attr) attributes.item(i);
+            String name = attr.getName();
+            if (!"xmlns".equals(name) && !name.startsWith("xmlns:")) {
+                attrs.add(name + "=" + attr.getValue());
+            }
+        }
+        Collections.sort(attrs);
+        return ns + "|" + local + "|" + String.join(",", attrs) + "|" + el.getTextContent().trim();
+    }
+
+    /**
+     * Restores vendor attributes on id-less descendants (e.g. multiInstanceLoopCharacteristics), which the
+     * id index cannot reach. Children are paired by (namespace, localName, ordinal among same-named siblings).
+     * Children with their own id are handled by the id map, and extensionElements separately.
+     */
+    private static void preserveIdlessChildAttributes(Element origEl, Element updEl) {
+        List<Element> updChildren = childElements(updEl);
+        Map<String, Integer> seen = new HashMap<>();
+        for (Element origChild : childElements(origEl)) {
+            String ns = origChild.getNamespaceURI();
+            String local = origChild.getLocalName() != null ? origChild.getLocalName() : origChild.getNodeName();
+            int ordinal = seen.merge(ns + "|" + local, 1, Integer::sum) - 1;
+            if (!origChild.getAttribute("id").isBlank() || "extensionElements".equals(local)) {
+                continue;
+            }
+            Element updChild = nthChildNamed(updChildren, ns, local, ordinal);
+            if (updChild != null) {
+                preserveUnknownAttributes(origChild, updChild);
+                preserveIdlessChildAttributes(origChild, updChild);
+            }
+        }
+    }
+
+    private static Element nthChildNamed(List<Element> children, String ns, String local, int ordinal) {
+        int seen = 0;
+        for (Element child : children) {
+            String childLocal = child.getLocalName() != null ? child.getLocalName() : child.getNodeName();
+            if (Objects.equals(ns, child.getNamespaceURI()) && local.equals(childLocal)) {
+                if (seen == ordinal) {
+                    return child;
+                }
+                seen++;
+            }
+        }
+        return null;
+    }
+
+    private static List<Element> childElements(Element parent) {
+        List<Element> result = new ArrayList<>();
+        Node child = parent.getFirstChild();
+        while (child != null) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                result.add((Element) child);
+            }
+            child = child.getNextSibling();
+        }
+        return result;
     }
 
     private static void preserveCdataWrappers(Element origEl, Element updEl, Document updDoc) {

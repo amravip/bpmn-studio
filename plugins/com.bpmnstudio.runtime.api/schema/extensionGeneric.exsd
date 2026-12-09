@@ -5,7 +5,11 @@
       <meta.schema plugin="com.bpmnstudio.runtime.api" id="extensionGeneric" name="BPMN Studio Runtime Extension Contribution"/>
    </appinfo>
    <documentation>
-      Declarative and Java adapter extension point schema for BPMN Studio runtime extensions (FR-08).
+      Reserved for future use. BPMN Studio does not read the extension points that use this schema yet
+      (modelExtension, modelEnablement, paletteContribution, customTask, propertyProvider, diagramBehavior,
+      validator, quickFix, resourceResolver, importExport), so contributions to them have no effect.
+      Register a runtime through com.bpmnstudio.runtime.api.targetRuntime and implement the matching
+      ITargetRuntime method instead; docs/RUNTIME-EXTENSIONS.md lists which method replaces each point.
    </documentation>
 </annotation>
 <element name="extension">

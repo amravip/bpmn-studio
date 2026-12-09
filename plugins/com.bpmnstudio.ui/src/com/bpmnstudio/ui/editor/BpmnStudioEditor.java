@@ -44,6 +44,8 @@ import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
+import org.eclipse.swt.events.ModifyEvent;
+import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Point;
@@ -77,9 +79,11 @@ import org.eclipse.ui.views.contentoutline.IContentOutlinePage;
 
 import com.bpmnstudio.core.command.ApplyGraphicalSyncCommand;
 import com.bpmnstudio.core.command.CommandStack;
+import com.bpmnstudio.core.command.CompositeCommand;
 import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.RenameIdCommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
+import com.bpmnstudio.core.command.SnapshotCommand;
 import com.bpmnstudio.core.layout.DiagramLayoutGenerator;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.Choice;
@@ -142,8 +146,11 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     private boolean dirty;
     /** Top of the command stack when the document was last saved or loaded (null for an empty history). */
     private ICommand savePointCommand;
-    /** True after a change that bypasses the command stack (XML source edit, layout generation). */
-    private boolean changedOutsideCommandStack;
+    /** True while the XML Source text has edits that are not yet applied to the document. */
+    private boolean sourceDirty;
+    /** Page index of the XML Source tab, and the page that was active last (for leaving the tab). */
+    private int sourcePageIndex = -1;
+    private int lastActivePage;
     private boolean savingInternally;
     private final JavaTypeSupport javaTypes = JavaTypeSupports.create();
     private Job javaCheckJob;
@@ -249,7 +256,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             } else if (member instanceof IFile f && "wid".equalsIgnoreCase(f.getFileExtension())) {
                 try (InputStream in = f.getContents()) {
                     String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                    runtime.onProjectResource(f.getName(), content);
+                    // The full path keeps same-named files in different folders apart; runtimes match on the extension.
+                    runtime.onProjectResource(f.getFullPath().toString(), content);
                 } catch (Exception ignored) {
                     // never fail editor startup on malformed optional descriptor file
                 }
@@ -364,25 +372,49 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 Display.getDefault().asyncExec(() -> {
                     CustomTaskDescriptor task = pendingCustomTask;
                     pendingCustomTask = null;
-                    if (task != null && elementId != null && document.findElementById(elementId) != null) {
-                        Map<String, String> vendorNs = activeRuntime.getVendorNamespaces();
-                        for (Map.Entry<String, String> attr : task.defaultAttributes().entrySet()) {
-                            String qName = attr.getKey();
-                            String nsUri = null;
-                            String local = qName;
-                            int colon = qName.indexOf(':');
-                            if (colon > 0) {
-                                String prefix = qName.substring(0, colon);
-                                nsUri = vendorNs.get(prefix);
-                                local = qName.substring(colon + 1);
-                            }
-                            commandStack.execute(new SetAttributeCommand(
-                                    document, elementId, nsUri, qName, local, attr.getValue()));
-                        }
-                        runValidation();
-                        refreshPropertiesPanel(elementId);
+                    if (task == null || elementId == null) {
+                        return;
                     }
+                    if (document.findElementById(elementId) == null) {
+                        reportError("Could not apply " + task.name() + " defaults: the new element was not found.");
+                        return;
+                    }
+                    Map<String, String> vendorNs = activeRuntime.getVendorNamespaces();
+                    List<ICommand> defaults = new ArrayList<>();
+                    for (Map.Entry<String, String> attr : task.defaultAttributes().entrySet()) {
+                        String qName = attr.getKey();
+                        String nsUri = null;
+                        String local = qName;
+                        int colon = qName.indexOf(':');
+                        if (colon > 0) {
+                            String prefix = qName.substring(0, colon);
+                            nsUri = vendorNs.get(prefix);
+                            local = qName.substring(colon + 1);
+                        }
+                        defaults.add(new SetAttributeCommand(document, elementId, nsUri, qName, local, attr.getValue()));
+                    }
+                    if (!defaults.isEmpty()) {
+                        // One undo step for all defaults, so undoing removes them together.
+                        try {
+                            commandStack.execute(new CompositeCommand("Set " + task.name() + " defaults", defaults));
+                        } catch (RuntimeException ex) {
+                            reportError("Could not apply " + task.name() + " defaults: " + ex.getMessage());
+                            return;
+                        }
+                    }
+                    runValidation();
+                    refreshPropertiesPanel(elementId);
                 });
+            }
+
+            @Override
+            public void onUndoRequested() {
+                Display.getDefault().asyncExec(BpmnStudioEditor.this::undoAction);
+            }
+
+            @Override
+            public void onRedoRequested() {
+                Display.getDefault().asyncExec(BpmnStudioEditor.this::redoAction);
             }
         });
 
@@ -603,15 +635,21 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     private void repairLayoutAction() {
-        int generated = DiagramLayoutGenerator.generateMissingDi(document);
-        if (generated > 0) {
-            markChangedOutsideCommandStack();
+        try {
+            // Dry run on a copy, so a file that is already complete gets no undo entry and no dirty state.
+            if (DiagramLayoutGenerator.generateMissingDi(BpmnDocument.fromString(document.toXmlString())) == 0) {
+                reportStatus("All process elements already have BPMNDI geometry.");
+                return;
+            }
+            int[] generated = new int[1];
+            commandStack.execute(new SnapshotCommand("Generate diagram layout", document,
+                    () -> generated[0] = DiagramLayoutGenerator.generateMissingDi(document)));
             reloadRendererFromDocument(true);
             refreshSourceTextFromDocument();
             runValidation();
-            reportStatus("Generated " + generated + " missing BPMNDI elements.");
-        } else {
-            reportStatus("All process elements already have BPMNDI geometry.");
+            reportStatus("Generated " + generated[0] + " missing BPMNDI elements.");
+        } catch (Exception ex) {
+            reportError("Layout generation failed: " + ex.getMessage());
         }
     }
 
@@ -639,29 +677,97 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         sourceText = new Text(container, SWT.MULTI | SWT.BORDER | SWT.H_SCROLL | SWT.V_SCROLL);
         sourceText.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         refreshSourceTextFromDocument();
+        // Typing is a change: mark the editor dirty so Save and close cannot silently drop it.
+        sourceText.addModifyListener(new ModifyListener() {
+            @Override
+            public void modifyText(ModifyEvent e) {
+                if (syncingSourceText) {
+                    return;
+                }
+                sourceDirty = true;
+                sourceErrorLabel.setText("Unapplied XML changes. Apply them, or save to apply them.");
+                updateDirty();
+            }
+        });
 
-        int idx = addPage(container);
-        setPageText(idx, "XML Source");
+        sourcePageIndex = addPage(container);
+        setPageText(sourcePageIndex, "XML Source");
     }
 
-    private void applySourceEdits() {
+    /**
+     * Applies the XML Source text as one undoable step. Returns null on success, or the error message when the XML
+     * is invalid; in that case the diagram and the text are both left as they were.
+     */
+    private String applySourceEdits() {
         if (sourceText == null || sourceText.isDisposed()) {
-            return;
+            return null;
         }
         String text = sourceText.getText();
+        // The command stack listener refreshes the source text after the apply; it must not be skipped, and the
+        // text must not be overwritten while the change is still pending.
+        sourceDirty = false;
+        try {
+            if (text.equals(document.toXmlString())) {
+                // Typed and then undone by hand: nothing to apply, and no empty undo step.
+                sourceErrorLabel.setText("Source synchronized with diagram.");
+                updateDirty();
+                return null;
+            }
+        } catch (IOException ignored) {
+            // fall through to a normal apply
+        }
         try {
             // Invalid XML throws before mutating in-memory DOM (FR-04)
-            document.replaceFromSourceXml(text);
-            sourceErrorLabel.setText("XML Source valid and synced to diagram.");
-            markChangedOutsideCommandStack();
-            reloadRendererFromDocument();
-            runValidation();
-            if (outlinePage != null) {
-                outlinePage.refresh(document);
-            }
+            commandStack.execute(new SnapshotCommand("Edit XML Source", document,
+                    () -> document.replaceFromSourceXml(text)));
         } catch (Exception ex) {
-            sourceErrorLabel.setText("Invalid XML (diagram kept intact): " + ex.getMessage());
+            sourceDirty = true;
+            String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+            sourceErrorLabel.setText("Invalid XML (diagram kept intact): " + message);
+            updateDirty();
+            return message;
         }
+        sourceErrorLabel.setText("XML Source valid and synced to diagram.");
+        reloadRendererFromDocument();
+        runValidation();
+        if (outlinePage != null) {
+            outlinePage.refresh(document);
+        }
+        return null;
+    }
+
+    @Override
+    protected void pageChange(int newPageIndex) {
+        // Leaving the XML Source tab applies its pending text. Invalid text must not stay pending while the user
+        // edits the diagram: applying it later would overwrite those edits. So the user fixes it or discards it.
+        if (sourceDirty && lastActivePage == sourcePageIndex && newPageIndex != sourcePageIndex) {
+            String error = applySourceEdits();
+            if (error != null) {
+                int choice = new MessageDialog(getSite().getShell(), "Invalid XML Source", null,
+                        "The XML Source has an error, so it was not applied to the diagram:\n\n" + error
+                                + "\n\nFix the XML, or discard your XML changes and go back to the last valid version.",
+                        MessageDialog.ERROR, 0, "Fix XML", "Discard XML Changes").open();
+                if (choice == 1) {
+                    sourceDirty = false;
+                    refreshSourceTextFromDocument();
+                    sourceErrorLabel.setText("XML changes discarded. Source synchronized with diagram.");
+                    updateDirty();
+                } else {
+                    // Switch back once this page change has finished; switching inside it would re-enter it.
+                    lastActivePage = newPageIndex;
+                    super.pageChange(newPageIndex);
+                    getSite().getShell().getDisplay().asyncExec(() -> {
+                        if (getContainer() != null && !getContainer().isDisposed()) {
+                            setActivePage(sourcePageIndex);
+                            sourceText.setFocus();
+                        }
+                    });
+                    return;
+                }
+            }
+        }
+        lastActivePage = newPageIndex;
+        super.pageChange(newPageIndex);
     }
 
     private void switchTargetRuntime(ITargetRuntime newRuntime) {
@@ -887,6 +993,9 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             long warnings = issues.stream().filter(i -> i.severity() == ValidationSeverity.WARNING).count();
             validationSummary.update((int) errors, (int) warnings);
         }
+        if (propertiesPanel != null && !propertiesPanel.isDisposed()) {
+            propertiesPanel.setIssues(issues);
+        }
     }
 
     /**
@@ -979,11 +1088,15 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         reloadRendererFromDocument(false);
     }
 
-    /** Reloads the canvas. With {@code keepViewport} the zoom, scroll and selection survive the reload. */
+    /**
+     * Reloads the canvas. With {@code keepViewport} the zoom, scroll and selection survive the reload. The
+     * read-only state is pushed too, because an undo, redo or source apply can change it.
+     */
     private void reloadRendererFromDocument(boolean keepViewport) {
         if (renderer == null || document == null) {
             return;
         }
+        renderer.setReadOnly(document.isGraphicalReadOnly(), document.getGraphicalReadOnlyReason());
         try {
             renderer.loadXml(document.toXmlString(), keepViewport);
         } catch (IOException ex) {
@@ -992,7 +1105,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     private void refreshSourceTextFromDocument() {
-        if (sourceText == null || sourceText.isDisposed() || document == null) {
+        // Unapplied source edits win over the document until they are applied or discarded.
+        if (sourceText == null || sourceText.isDisposed() || document == null || sourceDirty) {
             return;
         }
         try {
@@ -1005,9 +1119,23 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
     }
 
+    /** Applies pending XML Source edits before a save. Returns false, after showing the error, if they are invalid. */
+    private boolean applyPendingSourceBeforeSave() {
+        if (!sourceDirty) {
+            return true;
+        }
+        String error = applySourceEdits();
+        if (error != null) {
+            MessageDialog.openError(getSite().getShell(), "Save Blocked",
+                    "The XML Source has an error, so nothing was saved: " + error);
+            return false;
+        }
+        return true;
+    }
+
     @Override
     public void doSave(IProgressMonitor monitor) {
-        if (document == null) {
+        if (document == null || !applyPendingSourceBeforeSave()) {
             return;
         }
         if (document.isGraphicalReadOnly() && getActivePage() == 0) {
@@ -1044,13 +1172,23 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             IPath path = dialog.getResult();
             if (path != null) {
                 IFile newFile = ResourcesPlugin.getWorkspace().getRoot().getFile(path);
+                if (!applyPendingSourceBeforeSave()) {
+                    return;
+                }
                 try {
                     byte[] bytes = document.toBytes();
-                    if (newFile.exists()) {
-                        newFile.setContents(new ByteArrayInputStream(bytes), true, true, null);
-                    } else {
-                        newFile.create(new ByteArrayInputStream(bytes), true, null);
+                    // Our own write must not be reported back as an external change by the resource listener.
+                    savingInternally = true;
+                    try {
+                        if (newFile.exists()) {
+                            newFile.setContents(new ByteArrayInputStream(bytes), true, true, null);
+                        } else {
+                            newFile.create(new ByteArrayInputStream(bytes), true, null);
+                        }
+                    } finally {
+                        savingInternally = false;
                     }
+                    lastDiskBytes = bytes;
                     setInput(new FileEditorInput(newFile));
                     setPartName(newFile.getName());
                     document.markSaved(bytes);
@@ -1072,19 +1210,13 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         return dirty;
     }
 
-    /** The document is clean when the history is at the save point and nothing changed outside the stack. */
+    /** The document is clean when the history is at the save point and no XML Source text is waiting to be applied. */
     private void updateDirty() {
-        setDirty(changedOutsideCommandStack || commandStack.getUndoTop() != savePointCommand);
-    }
-
-    private void markChangedOutsideCommandStack() {
-        changedOutsideCommandStack = true;
-        updateDirty();
+        setDirty(sourceDirty || commandStack.getUndoTop() != savePointCommand);
     }
 
     private void recordSavePoint() {
         savePointCommand = commandStack.getUndoTop();
-        changedOutsideCommandStack = false;
         setDirty(false);
     }
 
@@ -1162,7 +1294,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                         this.document = BpmnDocument.load(diskBytes);
                         lastDiskBytes = diskBytes;
                         savePointCommand = null;
-                        changedOutsideCommandStack = false;
+                        sourceDirty = false; // discarding the edits is the point of a reload; the source view follows disk
                         commandStack.clear();
                         setDirty(false);
                         reloadRendererFromDocument();
@@ -1181,18 +1313,37 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
     @Override
     public void dispose() {
-        ResourcesPlugin.getWorkspace().removeResourceChangeListener(this);
+        // Each step runs even if an earlier one throws (for example a widget already disposed on Eclipse shutdown),
+        // so the editor always reaches super.dispose() and releases its resources.
+        if (javaCheckJob != null) {
+            javaCheckJob.cancel();
+        }
+        runDisposeStep(() -> ResourcesPlugin.getWorkspace().removeResourceChangeListener(this));
         IPreferenceStore preferences = preferenceStore();
         if (gridPreferenceListener != null && preferences != null) {
-            preferences.removePropertyChangeListener(gridPreferenceListener);
+            runDisposeStep(() -> preferences.removePropertyChangeListener(gridPreferenceListener));
         }
         if (renderer != null) {
-            renderer.dispose();
+            runDisposeStep(renderer::dispose);
         }
-        super.dispose();
-        if (propertiesPanel != null) {
-            propertiesPanel.dispose();
+        try {
+            super.dispose();
+        } finally {
+            if (propertiesPanel != null) {
+                runDisposeStep(propertiesPanel::dispose);
+            }
+            runDisposeStep(images::dispose);
         }
-        images.dispose();
+    }
+
+    private static void runDisposeStep(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException ex) {
+            BpmnUiActivator plugin = BpmnUiActivator.getDefault();
+            if (plugin != null) {
+                plugin.getLog().log(new Status(IStatus.ERROR, BpmnUiActivator.PLUGIN_ID, "BPMN editor cleanup step failed", ex));
+            }
+        }
     }
 }

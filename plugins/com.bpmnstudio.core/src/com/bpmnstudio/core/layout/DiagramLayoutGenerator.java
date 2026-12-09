@@ -1,12 +1,16 @@
 package com.bpmnstudio.core.layout;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 
 import com.bpmnstudio.core.model.BpmnDocument;
@@ -44,17 +48,21 @@ public final class DiagramLayoutGenerator {
 
         Document dom = document.getDom();
         Element root = document.getDefinitionsElement();
-        ensureDiNamespaces(root);
-
-        int createdCount = 0;
         Element process = processes.get(0);
         String processId = process.getAttribute("id");
 
-        Element diagram = findOrCreateDiagram(dom, root, processId);
-        Element plane = findOrCreatePlane(dom, diagram, processId);
+        // Plan everything read-only first: a document that is already complete must come out byte-identical,
+        // so no namespace declaration or diagram element may be added unless something is actually generated.
+        Element existingDiagram = findChild(root, BpmnNamespaces.BPMNDI, "BPMNDiagram");
+        Element existingPlane = existingDiagram == null
+                ? null : findChild(existingDiagram, BpmnNamespaces.BPMNDI, "BPMNPlane");
+        Map<String, Bounds> existingBounds = existingPlane == null
+                ? new HashMap<>() : collectExistingShapeBounds(existingPlane);
+        Set<String> existingEdges = existingPlane == null
+                ? new HashSet<>() : collectExistingEdgeRefs(existingPlane);
 
-        Map<String, Bounds> existingBounds = collectExistingShapeBounds(plane);
-        Set<String> existingEdges = collectExistingEdgeRefs(plane);
+        List<PendingShape> shapes = new ArrayList<>();
+        List<PendingEdge> edges = new ArrayList<>();
 
         int cursorX = 160;
         int cursorY = 140;
@@ -80,17 +88,7 @@ public final class DiagramLayoutGenerator {
                     }
                     if (w > 0) {
                         int y = cursorY + (80 - h) / 2;
-                        Element shape = dom.createElementNS(BpmnNamespaces.BPMNDI, "bpmndi:BPMNShape");
-                        shape.setAttribute("id", "Shape_" + id);
-                        shape.setAttribute("bpmnElement", id);
-                        Element bounds = dom.createElementNS(BpmnNamespaces.DC, "dc:Bounds");
-                        bounds.setAttribute("x", String.valueOf(cursorX));
-                        bounds.setAttribute("y", String.valueOf(y));
-                        bounds.setAttribute("width", String.valueOf(w));
-                        bounds.setAttribute("height", String.valueOf(h));
-                        shape.appendChild(bounds);
-                        plane.appendChild(shape);
-
+                        shapes.add(new PendingShape(id, new Bounds(cursorX, y, w, h)));
                         existingBounds.put(id, new Bounds(cursorX, y, w, h));
                         cursorX += w + 80;
                         col++;
@@ -99,7 +97,6 @@ public final class DiagramLayoutGenerator {
                             cursorX = 160;
                             cursorY += 150;
                         }
-                        createdCount++;
                     }
                 }
             }
@@ -115,72 +112,108 @@ public final class DiagramLayoutGenerator {
             Bounds src = existingBounds.get(flow.getAttribute("sourceRef"));
             Bounds tgt = existingBounds.get(flow.getAttribute("targetRef"));
             if (src != null && tgt != null) {
-                Element edge = dom.createElementNS(BpmnNamespaces.BPMNDI, "bpmndi:BPMNEdge");
-                edge.setAttribute("id", "Edge_" + flowId);
-                edge.setAttribute("bpmnElement", flowId);
-
-                Element wp1 = dom.createElementNS(BpmnNamespaces.DI, "di:waypoint");
-                wp1.setAttribute("x", String.valueOf(src.x + src.w));
-                wp1.setAttribute("y", String.valueOf(src.y + src.h / 2));
-
-                Element wp2 = dom.createElementNS(BpmnNamespaces.DI, "di:waypoint");
-                wp2.setAttribute("x", String.valueOf(tgt.x));
-                wp2.setAttribute("y", String.valueOf(tgt.y + tgt.h / 2));
-
-                edge.appendChild(wp1);
-                edge.appendChild(wp2);
-                plane.appendChild(edge);
-                createdCount++;
+                edges.add(new PendingEdge(flowId, src, tgt));
             }
         }
 
-        if (createdCount > 0) {
-            document.markDirty();
+        int createdCount = shapes.size() + edges.size();
+        if (createdCount == 0) {
+            return 0;
         }
+
+        // Reuse the prefixes the file already binds to the DI namespaces (e.g. Activiti's omgdc/omgdi).
+        String bpmndi = diPrefix(root, BpmnNamespaces.BPMNDI, "bpmndi");
+        String dc = diPrefix(root, BpmnNamespaces.DC, "dc");
+        String di = diPrefix(root, BpmnNamespaces.DI, "di");
+
+        Element diagram = existingDiagram != null
+                ? existingDiagram : createDiagram(dom, root, processId, bpmndi);
+        Element plane = existingPlane != null
+                ? existingPlane : createPlane(dom, diagram, processId, bpmndi);
+
+        for (PendingShape pending : shapes) {
+            Bounds b = pending.bounds();
+            Element shape = dom.createElementNS(BpmnNamespaces.BPMNDI, bpmndi + ":BPMNShape");
+            shape.setAttribute("id", "Shape_" + pending.id());
+            shape.setAttribute("bpmnElement", pending.id());
+            Element bounds = dom.createElementNS(BpmnNamespaces.DC, dc + ":Bounds");
+            bounds.setAttribute("x", String.valueOf(b.x));
+            bounds.setAttribute("y", String.valueOf(b.y));
+            bounds.setAttribute("width", String.valueOf(b.w));
+            bounds.setAttribute("height", String.valueOf(b.h));
+            shape.appendChild(bounds);
+            plane.appendChild(shape);
+        }
+
+        for (PendingEdge pending : edges) {
+            Bounds src = pending.src();
+            Bounds tgt = pending.tgt();
+            Element edge = dom.createElementNS(BpmnNamespaces.BPMNDI, bpmndi + ":BPMNEdge");
+            edge.setAttribute("id", "Edge_" + pending.flowId());
+            edge.setAttribute("bpmnElement", pending.flowId());
+
+            Element wp1 = dom.createElementNS(BpmnNamespaces.DI, di + ":waypoint");
+            wp1.setAttribute("x", String.valueOf(src.x + src.w));
+            wp1.setAttribute("y", String.valueOf(src.y + src.h / 2));
+
+            Element wp2 = dom.createElementNS(BpmnNamespaces.DI, di + ":waypoint");
+            wp2.setAttribute("x", String.valueOf(tgt.x));
+            wp2.setAttribute("y", String.valueOf(tgt.y + tgt.h / 2));
+
+            edge.appendChild(wp1);
+            edge.appendChild(wp2);
+            plane.appendChild(edge);
+        }
+
+        document.markDirty();
         return createdCount;
     }
 
-    private static void ensureDiNamespaces(Element root) {
-        if (!root.hasAttribute("xmlns:bpmndi")) {
-            root.setAttributeNS(BpmnNamespaces.XMLNS, "xmlns:bpmndi", BpmnNamespaces.BPMNDI);
+    /**
+     * Returns the prefix the root already binds to {@code uri}, or declares {@code preferred} (suffixed if that
+     * name is taken by another namespace) and returns it.
+     */
+    private static String diPrefix(Element root, String uri, String preferred) {
+        NamedNodeMap attrs = root.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Attr attr = (Attr) attrs.item(i);
+            if (attr.getName().startsWith("xmlns:") && uri.equals(attr.getValue())) {
+                return attr.getName().substring("xmlns:".length());
+            }
         }
-        if (!root.hasAttribute("xmlns:dc")) {
-            root.setAttributeNS(BpmnNamespaces.XMLNS, "xmlns:dc", BpmnNamespaces.DC);
+        String prefix = preferred;
+        for (int n = 1; root.hasAttribute("xmlns:" + prefix); n++) {
+            prefix = preferred + n;
         }
-        if (!root.hasAttribute("xmlns:di")) {
-            root.setAttributeNS(BpmnNamespaces.XMLNS, "xmlns:di", BpmnNamespaces.DI);
-        }
+        root.setAttributeNS(BpmnNamespaces.XMLNS, "xmlns:" + prefix, uri);
+        return prefix;
     }
 
-    private static Element findOrCreateDiagram(Document dom, Element root, String processId) {
-        Node c = root.getFirstChild();
-        while (c != null) {
-            if (c instanceof Element el && BpmnNamespaces.BPMNDI.equals(el.getNamespaceURI())
-                    && "BPMNDiagram".equals(el.getLocalName())) {
-                return el;
-            }
-            c = c.getNextSibling();
-        }
-        Element diagram = dom.createElementNS(BpmnNamespaces.BPMNDI, "bpmndi:BPMNDiagram");
+    private static Element createDiagram(Document dom, Element root, String processId, String bpmndi) {
+        Element diagram = dom.createElementNS(BpmnNamespaces.BPMNDI, bpmndi + ":BPMNDiagram");
         diagram.setAttribute("id", "BPMNDiagram_" + processId);
         root.appendChild(diagram);
         return diagram;
     }
 
-    private static Element findOrCreatePlane(Document dom, Element diagram, String processId) {
-        Node c = diagram.getFirstChild();
-        while (c != null) {
-            if (c instanceof Element el && BpmnNamespaces.BPMNDI.equals(el.getNamespaceURI())
-                    && "BPMNPlane".equals(el.getLocalName())) {
-                return el;
-            }
-            c = c.getNextSibling();
-        }
-        Element plane = dom.createElementNS(BpmnNamespaces.BPMNDI, "bpmndi:BPMNPlane");
+    private static Element createPlane(Document dom, Element diagram, String processId, String bpmndi) {
+        Element plane = dom.createElementNS(BpmnNamespaces.BPMNDI, bpmndi + ":BPMNPlane");
         plane.setAttribute("id", "BPMNPlane_" + processId);
         plane.setAttribute("bpmnElement", processId);
         diagram.appendChild(plane);
         return plane;
+    }
+
+    private static Element findChild(Element parent, String namespaceUri, String localName) {
+        Node c = parent.getFirstChild();
+        while (c != null) {
+            if (c instanceof Element el && namespaceUri.equals(el.getNamespaceURI())
+                    && localName.equals(el.getLocalName())) {
+                return el;
+            }
+            c = c.getNextSibling();
+        }
+        return null;
     }
 
     private static Map<String, Bounds> collectExistingShapeBounds(Element plane) {
@@ -207,7 +240,7 @@ public final class DiagramLayoutGenerator {
     }
 
     private static Set<String> collectExistingEdgeRefs(Element plane) {
-        Set<String> set = new java.util.HashSet<>();
+        Set<String> set = new HashSet<>();
         Node c = plane.getFirstChild();
         while (c != null) {
             if (c instanceof Element el && "BPMNEdge".equals(el.getLocalName())) {
@@ -227,5 +260,11 @@ public final class DiagramLayoutGenerator {
     }
 
     private record Bounds(int x, int y, int w, int h) {
+    }
+
+    private record PendingShape(String id, Bounds bounds) {
+    }
+
+    private record PendingEdge(String flowId, Bounds src, Bounds tgt) {
     }
 }

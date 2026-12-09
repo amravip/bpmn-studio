@@ -104,7 +104,7 @@ public final class SetFlowConditionCommand implements ICommand {
             }
             cond.appendChild(document.getDom().createCDATASection(prevExpression != null ? prevExpression : ""));
         }
-        document.markDirty();
+        document.refreshDirtyState();
     }
 
     private static Element findCondition(Element flow) {

@@ -163,13 +163,29 @@ public final class BpmnDocument {
                 || !BpmnNamespaces.BPMN2.equals(root.getNamespaceURI())) {
             throw new IOException("Source XML root must be a BPMN 2.0 <definitions> element.");
         }
+        Charset declared = detectCharset(parsed);
+        if (!declared.equals(charset)) {
+            // Re-encode with the encoding the source declares, otherwise the captured bytes would not match it.
+            bytes = sourceXml.getBytes(declared);
+            try {
+                parsed = XmlSecurity.parseSecurely(bytes);
+            } catch (Exception e) {
+                throw new IOException("Invalid BPMN XML source: " + e.getMessage(), e);
+            }
+            charset = declared;
+        }
         SourceFormatting.capture(parsed, bytes, charset);
         this.dom = parsed;
         this.dirty = true;
+        this.graphicalReadOnlyReason = null;
+        inspectReadOnlyConditions();
     }
 
     /**
-     * Restores an earlier DOM snapshot (used by undo/redo of graphical updates).
+     * Restores an earlier DOM snapshot (used by undo/redo of graphical updates and source edits).
+     *
+     * @param wasDirty legacy and unused: dirty state is derived from the restored bytes, because a flag
+     *                 captured at execute time is wrong after a save (the saved bytes are the baseline now)
      */
     public void restoreXmlSnapshot(String xmlSnapshot, boolean wasDirty) throws IOException {
         try {
@@ -177,9 +193,23 @@ public final class BpmnDocument {
             Document parsed = XmlSecurity.parseSecurely(bytes);
             SourceFormatting.capture(parsed, bytes, charset);
             this.dom = parsed;
-            this.dirty = wasDirty;
+            this.dirty = !Arrays.equals(bytes, originalBytes);
+            this.graphicalReadOnlyReason = null;
+            inspectReadOnlyConditions();
         } catch (Exception e) {
             throw new IOException("Failed to restore XML snapshot: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Recomputes the dirty flag after an in-place DOM change is undone: clean again only when the DOM
+     * serializes back to the saved bytes, so undo never leaves the editor reporting a phantom save state.
+     */
+    public void refreshDirtyState() {
+        try {
+            this.dirty = !Arrays.equals(serializeDom(this.dom, this.charset), originalBytes);
+        } catch (IOException e) {
+            this.dirty = true;
         }
     }
 

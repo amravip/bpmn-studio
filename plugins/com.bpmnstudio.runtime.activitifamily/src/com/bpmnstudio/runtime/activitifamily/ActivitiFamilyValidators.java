@@ -14,6 +14,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.BpmnXml;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationCategory;
 import com.bpmnstudio.core.validation.ValidationIssue;
@@ -24,6 +25,7 @@ final class ActivitiFamilyValidators {
     static final String FOREIGN_RULE = "foreignNamespace";
     static final String MISSING_IMPL = "serviceTask.missingImplementation";
     static final String COMPACT_LOOP_RULE = "multiInstance.compactEndTag";
+    static final String CONDITION_RULE = "condition.notExpression";
 
     /**
      * Activiti 9.0's MultiInstanceParser reads one event past {@code </multiInstanceLoopCharacteristics>}; when the
@@ -72,7 +74,12 @@ final class ActivitiFamilyValidators {
                         implementation(d, el, id, out);
                     }
                 }
-                case "expressions" -> expressions(d, el, id, out);
+                case "expressions" -> {
+                    expressions(d, el, id, out);
+                    if ("sequenceFlow".equals(ln)) {
+                        condition(d, el, id, out);
+                    }
+                }
                 case "structure" -> structure(d, el, ln, id, out);
                 case "dialect" -> {
                     dialect(d, el, id, out);
@@ -134,6 +141,35 @@ final class ActivitiFamilyValidators {
                         id, "Attribute '" + local + "' of '" + id + "' has unbalanced braces: " + v));
             }
         }
+    }
+
+    /**
+     * Condition of a sequence flow. Activiti and Flowable evaluate a condition only when it is written as an
+     * expression, so plain text such as {@code amount > 100} is never true. A condition with a language attribute
+     * is left alone, because its language decides how it is read.
+     */
+    private static void condition(ActivitiDialect d, Element flow, String id, List<ValidationIssue> out) {
+        Element cond = BpmnXml.findChild(flow, "conditionExpression");
+        String v = cond == null ? "" : cond.getTextContent().trim();
+        if (v.isEmpty()) {
+            return;
+        }
+        if ((v.contains("${") || v.contains("#{")) && !balanced(v)) {
+            out.add(ValidationIssue.error(d.preferredPrefix() + ".expression.unbalanced", ValidationCategory.RUNTIME,
+                    id, "Condition of sequence flow '" + id + "' has unbalanced braces: " + v));
+            return;
+        }
+        if (!cond.getAttribute("language").isBlank() || wholeExpression(v)) {
+            return;
+        }
+        out.add(ValidationIssue.warning(d.preferredPrefix() + "." + CONDITION_RULE, ValidationCategory.RUNTIME, id,
+                "Condition '" + v + "' on sequence flow '" + id + "' is not an expression. Activiti and Flowable"
+                        + " evaluate conditions as ${...}, so this one is never true. Use ${" + v + "}."));
+    }
+
+    /** True when the whole value is one expression: it starts with ${ or #{, ends with } and its braces balance. */
+    static boolean wholeExpression(String v) {
+        return (v.startsWith("${") || v.startsWith("#{")) && v.endsWith("}") && balanced(v);
     }
 
     private static void structure(ActivitiDialect d, Element el, String ln, String id, List<ValidationIssue> out) {

@@ -24,9 +24,44 @@ public sealed interface PropertyField permits PropertyField.TextField, PropertyF
 
     String tooltip();
 
+    /** A message about the value being typed, shown while the user edits. ERROR and WARNING also decorate the field. */
+    record Feedback(Feedback.Level level, String message) {
+
+        public enum Level {
+            ERROR, WARNING,
+            /** Neutral explanation or preview of what the value means. */
+            INFO
+        }
+    }
+
+    /**
+     * Presentation hints for a {@link TextField}. {@code visibleLines} sets the height of a multi-line field (0 keeps
+     * the default). {@code monospace} selects the text font. {@code feedback} checks the typed text on every change;
+     * null means the field shows no feedback. It never blocks the commit.
+     */
+    record TextHints(int visibleLines, boolean monospace, Function<String, Feedback> feedback) {
+
+        public static final TextHints NONE = new TextHints(0, false, null);
+    }
+
     /** Free text (attribute or expression text). */
     record TextField(String label, String tooltip, boolean multiline,
-                     Supplier<String> value, Function<String, ICommand> setter) implements PropertyField {
+                     Supplier<String> value, Function<String, ICommand> setter, TextHints hints)
+            implements PropertyField {
+
+        public TextField {
+            hints = hints == null ? TextHints.NONE : hints;
+        }
+
+        public TextField(String label, String tooltip, boolean multiline,
+                         Supplier<String> value, Function<String, ICommand> setter) {
+            this(label, tooltip, multiline, value, setter, TextHints.NONE);
+        }
+
+        /** This field with other presentation hints; the value and the setter are unchanged. */
+        public TextField withHints(TextHints newHints) {
+            return new TextField(label, tooltip, multiline, value, setter, newHints);
+        }
     }
 
     record BooleanField(String label, String tooltip,
@@ -40,12 +75,12 @@ public sealed interface PropertyField permits PropertyField.TextField, PropertyF
     /**
      * Reference to a global definition by id. {@code createNewNamed} builds one undoable step that adds
      * a new root element with the given name and points the reference at it. It is {@code null} for
-     * kinds that cannot be created here (PROCESS).
+     * kinds that cannot be created here (PROCESS). {@code emptyLabel} names the empty choice; null means "(none)".
      */
     record ReferenceField(String label, String tooltip, ReferenceKind kind,
                           Supplier<String> currentId, Supplier<List<Choice>> options,
                           Function<String, ICommand> setter,
-                          Function<String, ICommand> createNewNamed) implements PropertyField {
+                          Function<String, ICommand> createNewNamed, String emptyLabel) implements PropertyField {
     }
 
     /** A button. When {@code enabled} is false the tooltip states why. */
