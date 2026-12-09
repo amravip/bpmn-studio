@@ -32,11 +32,11 @@ Legend: **A** = Activiti 6 and Flowable, **F** = Flowable only. *Today* = editab
 | Triggerable (wait for signal) | `triggerable="true"` | F | yes |
 | Built-in type | `type="mail" \| "shell" \| "camel" \| "mule"`; F adds `"http"`, `"external-worker"` (`topic=`), `"dmn"`, `"send-event"`, `"case"` | A / F | yes |
 | Field injection | `<field name="x" stringValue="..."/>`, `expression="${..}"`, or child `<string>` / `<expression>` | A | yes |
-| Exception → BPMN error | `<mapException errorCode="E1" includeChildExceptions="true">com.acme.Ex</mapException>` | A | yes |
+| Exception to BPMN error | `<mapException errorCode="E1" includeChildExceptions="true">com.acme.Ex</mapException>` | A | yes |
 
 Built-in task field names:
 - **mail:** to, from, subject, cc, bcc, charset, html, text, htmlVar, textVar, ignoreException, exceptionVariableName.
-- **shell:** command, arg1–arg5, wait, redirectError, cleanEnv, outputVariable, errorCodeVariable, directory.
+- **shell:** command, arg1 to arg5, wait, redirectError, cleanEnv, outputVariable, errorCodeVariable, directory.
 - **http (F):**
   - request: requestMethod, requestUrl, requestHeaders, requestBody, requestTimeout, disallowRedirects;
   - status and error handling: failStatusCodes, handleStatusCodes, ignoreException;
@@ -49,7 +49,7 @@ Built-in task field names:
 | Execution listener | `<executionListener event="start\|end\|take" class\|expression\|delegateExpression="..."/>` with optional nested `<field>` | A | yes |
 | Task listener (user task) | `<taskListener event="create\|assignment\|complete\|delete" class\|expression\|delegateExpression="..."/>` | A | yes |
 | Transaction phase | `onTransaction="committed\|rolled-back\|before-commit"` | A | yes |
-| Script listener | `type="script"` with `<script language="groovy">…</script>` | F | yes |
+| Script listener | `type="script"` with `<script language="groovy">...</script>` | F | yes |
 | Engine event listener (process) | `<eventListener events="TASK_CREATED,..." entityType="task" class\|delegateExpression="..." throwEvent="signal\|message\|error" .../>` | A | yes |
 
 ## User task

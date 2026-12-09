@@ -1,6 +1,6 @@
 # com.bpmnstudio.feature.core
 
-The Eclipse feature "BPMN Studio — Core Modeler". It is required by every runtime feature. It ships the editor, the core model, the runtime SPI and the renderer.
+The Eclipse feature "BPMN Studio - Core Modeler". It is required by every runtime feature. It ships the editor, the core model, the runtime SPI and the renderer.
 
 ## Contents
 

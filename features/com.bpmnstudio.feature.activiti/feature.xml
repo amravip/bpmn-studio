@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <feature
       id="com.bpmnstudio.feature.activiti"
-      label="BPMN Studio — Activiti Runtime Extension"
+      label="BPMN Studio - Activiti Runtime Extension"
       version="1.1.0.qualifier"
       provider-name="BPMN Studio Contributors">
    <description>

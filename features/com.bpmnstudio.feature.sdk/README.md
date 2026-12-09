@@ -1,6 +1,6 @@
 # com.bpmnstudio.feature.sdk
 
-The Eclipse feature "BPMN Studio — Runtime Extension SDK & Sample Runtime". It ships the sample third-party runtime, which you can use as a template for your own runtime.
+The Eclipse feature "BPMN Studio - Runtime Extension SDK & Sample Runtime". It ships the sample third-party runtime, which you can use as a template for your own runtime.
 
 ## Contents
 

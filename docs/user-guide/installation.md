@@ -19,11 +19,11 @@ BPMN Studio is distributed as five Eclipse features. The **Core Modeler** featur
 
 | Feature | Label in Eclipse | Required | Provides |
 |---|---|---|---|
-| `com.bpmnstudio.feature.core` | **BPMN Studio — Core Modeler** | Yes | Editor, canvas, properties panel, validation, and the Generic BPMN 2.0 profile |
-| `com.bpmnstudio.feature.activiti` | **BPMN Studio — Activiti Runtime Extension** | No | Activiti 5.x - 9.x profile |
-| `com.bpmnstudio.feature.flowable` | **BPMN Studio — Flowable Runtime Extension** | No | Flowable 6.x - 8.x profile |
-| `com.bpmnstudio.feature.jbpm` | **BPMN Studio — jBPM Runtime Extension (7.74.1.Final)** | No | jBPM 7.74.1.Final profile, including `.wid` work item definitions |
-| `com.bpmnstudio.feature.sdk` | **BPMN Studio — Runtime Extension SDK & Sample Runtime** | No | Runtime extension SDK and a sample runtime for developers |
+| `com.bpmnstudio.feature.core` | **BPMN Studio - Core Modeler** | Yes | Editor, canvas, properties panel, validation, and the Generic BPMN 2.0 profile |
+| `com.bpmnstudio.feature.activiti` | **BPMN Studio - Activiti Runtime Extension** | No | Activiti 5.x - 9.x profile |
+| `com.bpmnstudio.feature.flowable` | **BPMN Studio - Flowable Runtime Extension** | No | Flowable 6.x - 8.x profile |
+| `com.bpmnstudio.feature.jbpm` | **BPMN Studio - jBPM Runtime Extension (7.74.1.Final)** | No | jBPM 7.74.1.Final profile, including `.wid` work item definitions |
+| `com.bpmnstudio.feature.sdk` | **BPMN Studio - Runtime Extension SDK & Sample Runtime** | No | Runtime extension SDK and a sample runtime for developers |
 
 Each optional feature requires the Core Modeler feature. Without an engine feature, a file is handled by the Generic BPMN 2.0 profile.
 
@@ -36,7 +36,7 @@ Each optional feature requires the Core Modeler feature. Without an engine featu
    https://amravip.github.io/bpmn-studio/updates/latest/
    ```
 
-3. Select **BPMN Studio — Core Modeler**, and the runtime extensions you need.
+3. Select **BPMN Studio - Core Modeler**, and the runtime extensions you need.
 4. Click **Next**, review the list, and click **Next** again.
 5. Accept the license terms and click **Finish**.
 6. If Eclipse shows a trust dialog for the signing key, check that its fingerprint matches the value in [Verify a release](#verify-a-release). Then accept it.

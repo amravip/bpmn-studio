@@ -1,6 +1,6 @@
 # com.bpmnstudio.feature.flowable
 
-The Eclipse feature "BPMN Studio — Flowable Runtime Extension". It adds the Flowable runtime profile and the shared Activiti and Flowable family bundle to the Core Modeler.
+The Eclipse feature "BPMN Studio - Flowable Runtime Extension". It adds the Flowable runtime profile and the shared Activiti and Flowable family bundle to the Core Modeler.
 
 ## Contents
 

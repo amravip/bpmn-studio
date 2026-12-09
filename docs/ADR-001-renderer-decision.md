@@ -17,7 +17,7 @@ BPMN Studio for Eclipse requires a graphical BPMN 2.0 modeling canvas integrated
 |---|---|---|
 | BPMN 2.0.2 visual notation fidelity | High out-of-the-box (tasks, events, gateways, pools/lanes, subprocesses, markers, edge routing, SVG export) | Requires re-implementing/maintaining thousands of lines of custom Draw2D/Graphiti shapes |
 | Modern maintenance & ecosystem | Actively maintained (`bpmn-io/bpmn-js`), modern UX, crisp SVG/high-DPI rendering, dark-theme CSS support | Legacy Graphiti/BPMN2 Modeler codebase has stalled maintenance and heavy EMF boilerplate |
-| Offline support (NFR-07) | Full — JS/CSS/fonts bundled locally inside `com.bpmnstudio.renderer` via npm/esbuild | Full |
+| Offline support (NFR-07) | Full - JS/CSS/fonts bundled locally inside `com.bpmnstudio.renderer` via npm/esbuild | Full |
 | XML round-trip fidelity (FR-04) | Insufficient with `bpmn-js` alone; **Fully solved** by keeping authoritative W3C DOM in `com.bpmnstudio.core` + `XmlPreservationMerger` | Good with custom EMF resource, high complexity for arbitrary vendor extensions |
 | Performance (NFR-01) | Fast SVG canvas for 100-500 nodes; lazy-loaded per editor | Fast for small models; older SWT/Draw2D rendering degrades on high-DPI |
 | Security (NFR-08) | Requires strict navigation blocking (`LocationListener`), local-only bundle assets, sanitized SVG/labels, narrow `BrowserFunction` API | Native SWT |

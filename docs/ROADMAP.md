@@ -34,7 +34,7 @@ the Eclipse theme (U7, theme part).
 
 ## Priorities
 
-1. **Complete properties editing** — event definitions (timer, message, signal, error,
+1. **Complete properties editing** - event definitions (timer, message, signal, error,
    escalation, conditional, link), multi-instance and loop settings, call activity target
    with a workspace process picker, script editing, data inputs/outputs, and editors for
    global messages, signals, errors and escalations. *(In progress.)*
@@ -46,20 +46,20 @@ the Eclipse theme (U7, theme part).
    injection, form properties, call activity mappings, error mapping) is edited through the core `TableField`
    and `ClassField` API. Remaining work: the panel's table dialogs and class pickers in
    `com.bpmnstudio.ui`, which another worktree owns.
-2. **Code navigation** — Ctrl+click from engine class/delegate/handler attributes to Java
+2. **Code navigation** - Ctrl+click from engine class/delegate/handler attributes to Java
    types, classpath validation, and a quick fix that generates a delegate/handler stub.
-3. **Visual diff in Eclipse Compare** — graphical comparison of two `.bpmn` revisions.
-4. **CLI / Maven validation for CI** — package the existing validators so pipelines fail
+3. **Visual diff in Eclipse Compare** - graphical comparison of two `.bpmn` revisions.
+4. **CLI / Maven validation for CI** - package the existing validators so pipelines fail
    on broken processes.
-5. **Configurable lint rules** — bpmnlint with a project `.bpmnlintrc`.
-6. **Token simulation** — step through a process to check paths without deploying.
-7. **Workspace features** — find references, cross-file rename, Open Process dialog,
+5. **Configurable lint rules** - bpmnlint with a project `.bpmnlintrc`.
+6. **Token simulation** - step through a process to check paths without deploying.
+7. **Workspace features** - find references, cross-file rename, Open Process dialog,
    call-activity target validation.
-8. **Engine tooling (runtime bundles only)** — generate JUnit process tests; optional
+8. **Engine tooling (runtime bundles only)** - generate JUnit process tests; optional
    deploy to Flowable REST / KIE server.
-9. **Quality of life** — minimap, color picker (reading existing BPMN2 Modeler / bpmn.io
+9. **Quality of life** - minimap, color picker (reading existing BPMN2 Modeler / bpmn.io
    colors), full auto-layout, documentation export to HTML/Markdown.
-10. **Platform integration** — Eclipse undo history and key bindings instead of custom
+10. **Platform integration** - Eclipse undo history and key bindings instead of custom
     Undo/Redo buttons.
 
 Recommended order: 1, 2 and 4 first.
@@ -79,4 +79,4 @@ Every UI change follows [UX-GUIDELINES.md](UX-GUIDELINES.md). Planned work, in o
 | U7 | Automatic Eclipse dark-theme sync *(done in 1.1)*; outline icons and selection linking | Text-only outline |
 | U8 | Wizard polish: template gallery with previews, runtime choice up front | Plain form wizard |
 
-U1–U3 come first because they change what users see in every session.
+U1 to U3 come first because they change what users see in every session.

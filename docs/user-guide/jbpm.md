@@ -7,7 +7,7 @@ This page describes the jBPM 7.74.1.Final engine profile: the Drools settings it
 | Item | Value |
 |---|---|
 | Engine | jBPM 7.74.1.Final (jBPM 7.x baseline) |
-| Feature | **BPMN Studio — jBPM Runtime Extension (7.74.1.Final)** |
+| Feature | **BPMN Studio - jBPM Runtime Extension (7.74.1.Final)** |
 | Vendor namespace | Drools, `http://www.jboss.org/drools`, prefix `drools:` |
 | Also declared | BPSim, prefix `bpsim:` |
 

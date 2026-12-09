@@ -1,6 +1,6 @@
 # com.bpmnstudio.feature.activiti
 
-The Eclipse feature "BPMN Studio — Activiti Runtime Extension". It adds the Activiti runtime profile and the shared Activiti and Flowable family bundle to the Core Modeler.
+The Eclipse feature "BPMN Studio - Activiti Runtime Extension". It adds the Activiti runtime profile and the shared Activiti and Flowable family bundle to the Core Modeler.
 
 ## Contents
 

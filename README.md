@@ -6,6 +6,8 @@
 
 BPMN Studio is a graphical BPMN 2.0.2 modeler for the Eclipse IDE. It edits standard `.bpmn` and `.bpmn2` files and adds engine-specific support for Activiti, Flowable and jBPM through optional runtime profiles. Service tasks, listeners, forms and timers are wired to your Java code from a properties panel, so the XML does not have to be edited by hand.
 
+**Status:** version 1.1.0 is released and signed, and its test suites pass on Windows, Linux and macOS. See [Production readiness](docs/PRODUCTION-READINESS.md) for what is verified and what is still open.
+
 ![A Flowable service task wired to a Java class, with field injection in the properties panel](docs/marketplace/screenshots/01-flowable-service-task.png)
 
 ## Contents
@@ -55,7 +57,7 @@ Details: [ADR-002 Compatibility baseline](docs/ADR-002-compatibility-baseline.md
    https://amravip.github.io/bpmn-studio/updates/latest/
    ```
 
-3. Select **BPMN Studio — Core Modeler** and the runtime extensions you need (Activiti, Flowable, jBPM, SDK), then finish the wizard and restart Eclipse.
+3. Select **BPMN Studio - Core Modeler** and the runtime extensions you need (Activiti, Flowable, jBPM, SDK), then finish the wizard and restart Eclipse.
 
 For offline installation, download `com.bpmnstudio.repository-<version>.zip` from [Releases](https://github.com/amravip/bpmn-studio/releases) and add it with **Add... > Archive...**. See the [installation guide](docs/user-guide/installation.md) for updating, uninstalling and signature checks.
 
@@ -114,6 +116,7 @@ Options, exit codes and CI examples are in the [CLI guide](docs/user-guide/cli.m
 | Guide | For |
 |---|---|
 | [User guide](docs/user-guide/README.md) | Installing, the editor, Activiti/Flowable, jBPM, validation, CLI, troubleshooting |
+| [Production readiness](docs/PRODUCTION-READINESS.md) | What is verified for the current release, how, and what is still open |
 | [Known limitations](docs/user-guide/known-limitations.md) | Current constraints and their workarounds |
 | [Developer guide](docs/developer/README.md) | Architecture, component reference, building, extending, releasing |
 | [Runtime extensions](docs/RUNTIME-EXTENSIONS.md) | Writing your own engine profile |

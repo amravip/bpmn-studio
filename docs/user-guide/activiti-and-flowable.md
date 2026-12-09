@@ -6,8 +6,8 @@ This page describes the Activiti and Flowable engine profiles: the settings the 
 
 | Profile | Versions | Feature | Namespace |
 |---|---|---|---|
-| **Activiti 5.x - 9.x** | Activiti 5 through 9 | **BPMN Studio — Activiti Runtime Extension** | `http://activiti.org/bpmn`, prefix `activiti:` |
-| **Flowable 6.x - 8.x** | Flowable 6 through 8 | **BPMN Studio — Flowable Runtime Extension** | `http://flowable.org/bpmn`, prefix `flowable:` |
+| **Activiti 5.x - 9.x** | Activiti 5 through 9 | **BPMN Studio - Activiti Runtime Extension** | `http://activiti.org/bpmn`, prefix `activiti:` |
+| **Flowable 6.x - 8.x** | Flowable 6 through 8 | **BPMN Studio - Flowable Runtime Extension** | `http://flowable.org/bpmn`, prefix `flowable:` |
 
 Saved files are checked against the XML converters of the real engines. The test suite parses files written by BPMN Studio with the Activiti 5.22, 6.0 and 9.0 converters, and the Flowable 6.0 and 8.0 converters. See [ADR-002 Compatibility baseline](../ADR-002-compatibility-baseline.md).
 

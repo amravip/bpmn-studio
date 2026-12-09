@@ -1,6 +1,6 @@
 # com.bpmnstudio.feature.jbpm
 
-The Eclipse feature "BPMN Studio — jBPM Runtime Extension (7.74.1.Final)". It adds the jBPM runtime profile to the Core Modeler.
+The Eclipse feature "BPMN Studio - jBPM Runtime Extension (7.74.1.Final)". It adds the jBPM runtime profile to the Core Modeler.
 
 ## Contents
 

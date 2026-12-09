@@ -1,6 +1,6 @@
-# Eclipse Marketplace listing — BPMN Studio
+# Eclipse Marketplace listing - BPMN Studio
 
-Paste each section into the matching field at marketplace.eclipse.org → Add Content → Solution.
+Paste each section into the matching field at marketplace.eclipse.org > Add Content > Solution.
 Logo: `docs/marketplace/logo-120.png` (the listing thumbnail), with `logo.svg` / `logo-256.png` as sources.
 
 ---
@@ -50,7 +50,7 @@ The runtime is picked per file: a file override, project setting or workspace se
 
 **Requirements:** Eclipse 2025-03 or newer (tested through 2026-09) on Java 21, on Windows, Linux or macOS.
 
-**Getting started:** after installing, use *File → New → Other… → BPMN Studio → BPMN 2.0 Diagram*. The wizard sets the file up for the engine you choose. Or open any existing `.bpmn` / `.bpmn2` file.
+**Getting started:** after installing, use *File > New > Other... > BPMN Studio > BPMN 2.0 Diagram*. The wizard sets the file up for the engine you choose. Or open any existing `.bpmn` / `.bpmn2` file.
 
 Open source under the Apache License 2.0. The bundled bpmn-js is used under the bpmn.io License, and its watermark is kept visible. Releases are PGP-signed.
 
@@ -72,4 +72,4 @@ Open source under the Apache License 2.0. The bundled bpmn-js is used under the 
 | Eclipse releases | 2025-03, 2025-06, 2025-09, 2025-12, 2026-03, 2026-06, 2026-09 |
 | Platforms | Windows, Linux, macOS |
 | Minimum Java | 21 |
-| Screenshots | In `docs/marketplace/screenshots/`, 1888×1216, light theme, taken from `examples/diagrams` only: `01-flowable-service-task.png` (a Flowable Java class service task with field injection in the properties panel); `02-validation-quick-fix.png` (a condition without `${}` flagged on the canvas and in the panel, with the one-click "Wrap in ${…}" fix); `03-new-diagram-wizard.png` (the New Diagram wizard with the Flowable runtime chosen). Never use customer files. |
+| Screenshots | In `docs/marketplace/screenshots/`, 1888x1216, light theme, taken from `examples/diagrams` only: `01-flowable-service-task.png` (a Flowable Java class service task with field injection in the properties panel); `02-validation-quick-fix.png` (a condition without `${}` flagged on the canvas and in the panel, with the one-click "Wrap in ${...}" fix); `03-new-diagram-wizard.png` (the New Diagram wizard with the Flowable runtime chosen). Never use customer files. |

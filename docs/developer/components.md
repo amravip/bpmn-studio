@@ -274,11 +274,11 @@ Each feature is an `eclipse-feature` in `features/`. Every feature's `build.prop
 
 | Feature | Folder | Label | Plug-ins | Category ([`category.xml`](../../repository/category.xml)) |
 |---|---|---|---|---|
-| `com.bpmnstudio.feature.core` | [features/com.bpmnstudio.feature.core](../../features/com.bpmnstudio.feature.core) | BPMN Studio — Core Modeler | `com.bpmnstudio.core`, `com.bpmnstudio.runtime.api`, `com.bpmnstudio.renderer`, `com.bpmnstudio.ui` | `bpmnstudio.core` |
-| `com.bpmnstudio.feature.jbpm` | [features/com.bpmnstudio.feature.jbpm](../../features/com.bpmnstudio.feature.jbpm) | BPMN Studio — jBPM Runtime Extension (7.74.1.Final) | `com.bpmnstudio.runtime.jbpm` | `bpmnstudio.runtimes` |
-| `com.bpmnstudio.feature.flowable` | [features/com.bpmnstudio.feature.flowable](../../features/com.bpmnstudio.feature.flowable) | BPMN Studio — Flowable Runtime Extension | `com.bpmnstudio.runtime.activitifamily`, `com.bpmnstudio.runtime.flowable` | `bpmnstudio.runtimes` |
-| `com.bpmnstudio.feature.activiti` | [features/com.bpmnstudio.feature.activiti](../../features/com.bpmnstudio.feature.activiti) | BPMN Studio — Activiti Runtime Extension | `com.bpmnstudio.runtime.activitifamily`, `com.bpmnstudio.runtime.activiti` | `bpmnstudio.runtimes` |
-| `com.bpmnstudio.feature.sdk` | [features/com.bpmnstudio.feature.sdk](../../features/com.bpmnstudio.feature.sdk) | BPMN Studio — Runtime Extension SDK & Sample Runtime | `com.bpmnstudio.runtime.sample` | `bpmnstudio.sdk` |
+| `com.bpmnstudio.feature.core` | [features/com.bpmnstudio.feature.core](../../features/com.bpmnstudio.feature.core) | BPMN Studio - Core Modeler | `com.bpmnstudio.core`, `com.bpmnstudio.runtime.api`, `com.bpmnstudio.renderer`, `com.bpmnstudio.ui` | `bpmnstudio.core` |
+| `com.bpmnstudio.feature.jbpm` | [features/com.bpmnstudio.feature.jbpm](../../features/com.bpmnstudio.feature.jbpm) | BPMN Studio - jBPM Runtime Extension (7.74.1.Final) | `com.bpmnstudio.runtime.jbpm` | `bpmnstudio.runtimes` |
+| `com.bpmnstudio.feature.flowable` | [features/com.bpmnstudio.feature.flowable](../../features/com.bpmnstudio.feature.flowable) | BPMN Studio - Flowable Runtime Extension | `com.bpmnstudio.runtime.activitifamily`, `com.bpmnstudio.runtime.flowable` | `bpmnstudio.runtimes` |
+| `com.bpmnstudio.feature.activiti` | [features/com.bpmnstudio.feature.activiti](../../features/com.bpmnstudio.feature.activiti) | BPMN Studio - Activiti Runtime Extension | `com.bpmnstudio.runtime.activitifamily`, `com.bpmnstudio.runtime.activiti` | `bpmnstudio.runtimes` |
+| `com.bpmnstudio.feature.sdk` | [features/com.bpmnstudio.feature.sdk](../../features/com.bpmnstudio.feature.sdk) | BPMN Studio - Runtime Extension SDK & Sample Runtime | `com.bpmnstudio.runtime.sample` | `bpmnstudio.sdk` |
 
 ---
 
