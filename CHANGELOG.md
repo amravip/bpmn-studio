@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to BPMN Studio for Eclipse are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-09
+
+### Added
+
+- Activiti and Flowable engine settings in the properties panel: implementation (class, delegate
+  expression, expression, built-in task types), field injection, execution, task and engine event
+  listeners, user task, form properties, async, multi-instance, call activity mappings, script,
+  timer, terminate, signal throw and error boundary settings. See `docs/ENGINE-EXTENSIONS.md`.
+- Property sections contributed by runtimes can use class fields (open, create and browse) and
+  table fields with Add, Edit, Remove, Up and Down.
+- Property editing for events (timer, message, signal, error, escalation, conditional, link),
+  loops, scripts, call activities, gateways, sequence flows, processes and global definitions.
+- Headless validator `bpmn-studio-cli` for CI pipelines, with text, JSON and JUnit XML reports.
+- Canvas theme preference: match the Eclipse theme, light or dark.
+- Warnings for delegate and listener classes that are missing from the build path or do not
+  implement the engine interface.
+- Inline feedback for timers, conditions, priorities and due dates, and a "Wrap in ${...}" quick fix.
+- Warning and one-click line-break fix for the Activiti 9.0 multi-instance parser issue.
+- Flowable loan review example diagram in `examples/diagrams/`.
+- Engine compatibility tests that parse saved files with the BpmnXMLConverter of Activiti 5.22.0,
+  6.0.0 and 9.0.0 and Flowable 6.0.0 and 8.0.0.
+- The editor follows changes to `.wid` resources while it is open.
+- The new diagram wizard declares the vendor namespaces of the chosen engine and remembers the
+  last runtime and template.
+- Clicking a label of a sequence flow or event opens the properties of its owner.
+
+### Changed
+
+- Runtime names state the tested ranges: "Activiti 5.x - 9.x" and "Flowable 6.x - 8.x".
+- Saving keeps the attribute order, quote style, whitespace and line endings of the source file,
+  so edits produce minimal diffs.
+- When a file changes on disk, the editor reloads it silently if there are no unsaved edits and
+  asks otherwise.
+- A duplicate runtime id keeps the first registration and logs a warning.
+- A sequence-flow listener with `event="start"` or `event="end"` produces a warning instead of an
+  error, because Activiti 5 and Activiti 6 or later run listeners differently.
+- Reading elements by BPMN name is faster on large documents (5,000 nodes: 1.7 s to 37 ms).
+- Undo and redo on the canvas (Ctrl+Z and Ctrl+Y) use the editor's undo stack.
+
+### Fixed
+
+- Undo after a rename and a save restores a byte-identical file.
+- Invalid edits in the XML Source page are no longer overwritten silently. The user chooses
+  "Fix XML" or "Discard XML Changes".
+- The preservation merger matches extension elements one-to-one and keeps the children of
+  elements that have no id.
+- Validation badges appear as soon as a diagram opens.
+- Flowable error variables are written for error start events as well as boundary events.
+- A declared Drools namespace with only designer metadata no longer ties with Activiti settings
+  during runtime detection.
+- Fit to view keeps the diagram clear of the floating palette.
+- A custom task's default properties are applied as one undo step.
+
+### Security
+
+- Exported SVG is sanitized with a DOM-based sanitizer.
+- The jBPM `.wid` lexer was hardened.
+
+## [1.0.1] - 2026-12-08
+
+### Security
+
+- Published the release PGP public key in the repository (`releng/signing-key.asc`).
+
+## [1.0.0] - 2026-12-08
+
+### Added
+
+- Initial release of the BPMN 2.0.2 modeler for Eclipse. The diagram canvas is bpmn-js, bundled
+  offline and hosted in an SWT browser. Edits are applied to a DOM-backed model that keeps the
+  original file bytes, so comments, CDATA sections and vendor extensions survive a save.
+- Layered validation (OMG XSD, core BPMN rules and runtime rules) with problem markers.
+- jBPM 7.74.1.Final, Flowable and Activiti runtime profiles, and a sample third-party runtime
+  that demonstrates the runtime extension API.
+
+[Unreleased]: https://github.com/amravip/bpmn-studio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/amravip/bpmn-studio/compare/v1.0.1...v1.1.0
+[1.0.1]: https://github.com/amravip/bpmn-studio/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/amravip/bpmn-studio/releases/tag/v1.0.0

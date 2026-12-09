@@ -1,120 +1,145 @@
 # BPMN Studio for Eclipse
 
-A modern, offline-first, engine-independent OMG BPMN 2.0.2 graphical modeling plug-in and target-runtime extension framework for **Eclipse 2025-03 through latest releases (including Eclipse 2026-06+)** running on **Java 21**.
+[![Build](https://github.com/amravip/bpmn-studio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/amravip/bpmn-studio/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/amravip/bpmn-studio)](https://github.com/amravip/bpmn-studio/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-## Highlights
+BPMN Studio is a graphical BPMN 2.0.2 modeler for the Eclipse IDE. It edits standard `.bpmn` and `.bpmn2` files and adds engine-specific support for Activiti, Flowable and jBPM through optional runtime profiles. Service tasks, listeners, forms and timers are wired to your Java code from a properties panel, so the XML does not have to be edited by hand.
 
-- **Eclipse 2025–2026+ Ready**: Built against the pinned **Eclipse 2025-03** target platform with **Java 21 (`JavaSE-21`)** and open upper version bounds so it installs cleanly on Eclipse 2025-03, 2025-06, 2025-09, 2025-12, 2026-03, 2026-06, and newer releases.
-- **Zero-Loss XML Round-Trip Preservation**: Authoritative W3C DOM (`com.bpmnstudio.core`) + `XmlPreservationMerger` guarantees byte-identical no-op saves and preserves vendor namespaces, QName prefixes, `extensionElements`, CDATA sections, comments, and Choreography/Conversation roots across graphical edits.
-- **Offline Bundled `bpmn-js` Canvas**: Self-contained offline `bpmn-js` bundle inside `com.bpmnstudio.renderer` with strict CSP, local-only navigation guard, SVG sanitization, and intact `bpmn.io` watermark (NFR-07, NFR-08, NFR-10).
-- **Independently Installable Runtime Profiles**:
-  - **Core Modeler** (`com.bpmnstudio.feature.core`) — works standalone with built-in Generic BPMN 2.0 profile.
-  - **jBPM 7.74.1.Final** (`com.bpmnstudio.feature.jbpm`) — Drools namespaces, human tasks, data-only `.wid` parser, KIE validation, and quick fixes.
-  - **Flowable** (`com.bpmnstudio.feature.flowable`) and **Activiti** (`com.bpmnstudio.feature.activiti`).
-  - **Runtime Extension SDK & Sample** (`com.bpmnstudio.feature.sdk`) — third-party `AcmeSampleRuntime` proving extensibility with zero core edits. See [docs/RUNTIME-EXTENSIONS.md](docs/RUNTIME-EXTENSIONS.md).
+![A Flowable service task wired to a Java class, with field injection in the properties panel](docs/marketplace/screenshots/01-flowable-service-task.png)
 
-## Architecture & Validation Docs
+## Contents
 
-- [Specification Validation Report](docs/SPEC-VALIDATION.md)
-- [ADR-001: Renderer Decision](docs/ADR-001-renderer-decision.md)
-- [ADR-002: Compatibility Baseline](docs/ADR-002-compatibility-baseline.md)
-- [ADR-003: XML Preservation & Security Strategy](docs/ADR-003-xml-preservation-strategy.md)
-- [BPMN 2.0.2 Conformance Matrix](docs/BPMN-CONFORMANCE-MATRIX.md)
+- [Features](#features)
+- [Compatibility](#compatibility)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Components](#components)
+- [Command-line validator](#command-line-validator)
+- [Documentation](#documentation)
+- [Building from source](#building-from-source)
+- [Release verification](#release-verification)
+- [Contributing](#contributing)
+- [License](#license)
 
-## Building from Source
+## Features
 
-### Prerequisites
-- **Java 21** (e.g., Eclipse Temurin 21 or Eclipse 2025+/2026+ bundled JustJ JRE 21)
-- **Node.js 20+** and **npm** (to bundle offline `bpmn-js` assets)
-- **Maven 3.9+** (or included Maven Wrapper `./mvnw` / `mvnw.cmd`)
+- **Graphical editor.** A bundled [bpmn-js](https://bpmn.io) canvas runs inside Eclipse with a palette, properties panel, Outline view, XML source tab, undo/redo and SVG/PNG export. The canvas follows the Eclipse light or dark theme.
+- **Java wiring without XML.** For Activiti and Flowable you can set a service task's Java class, delegate expression or expression, and browse, create or open the class. The panel also edits field injection, execution and task listeners, user task assignment and forms, call activity mappings, multi-instance, async and retry settings, and mail, shell and HTTP tasks.
+- **Zero-loss XML.** Saving an unchanged file writes the original bytes. Edits change only the parts they touch and keep vendor namespaces, `extensionElements`, comments, CDATA sections and unrelated diagram elements.
+- **Layered validation.** BPMN 2.0.2 schema checks, core modeling rules and engine-specific rules appear as Eclipse problem markers and on the canvas, with quick fixes where available.
+- **Secure and offline.** XML parsing is hardened (no DTDs or external entities, bounded size and depth). The canvas needs no network access. Scripts, expressions, `.wid` handlers and user classes are never executed while modeling.
+- **Extensible.** Further engines can be added as separate plug-ins through the runtime extension API, without changing the core.
+- **CI support.** A standalone command-line validator runs the same checks in a build pipeline.
 
-### Build Steps
-```powershell
-# 1. Build offline bpmn-js renderer bundle
-npm --prefix plugins/com.bpmnstudio.renderer/frontend ci
-npm --prefix plugins/com.bpmnstudio.renderer/frontend run build
+## Compatibility
 
-# 2. Build all Eclipse plug-ins, run OSGi JUnit 5 tests, and generate p2 update site, SBOM & SHA-256
-./mvnw clean install
+| Item | Supported |
+|---|---|
+| Eclipse IDE | 2025-03 or newer (tested through 2026-09) |
+| Java | 21 or newer |
+| Operating systems | Windows, Linux, macOS |
+| Activiti | 5.x - 9.x (saved files are checked by the Activiti 5.22, 6.0 and 9.0 XML converters) |
+| Flowable | 6.x - 8.x (saved files are checked by the Flowable 6.0 and 8.0 XML converters) |
+| jBPM | 7.74.1.Final |
+| Other engines | Generic BPMN 2.0 profile (schema and core rules only) |
 
-# 3. Run isolated real jBPM 7.74.1.Final engine compilation & execution tests (Java 21)
-./mvnw -f tests/com.bpmnstudio.jbpm.integration/pom.xml test
-```
+Details: [ADR-002 Compatibility baseline](docs/ADR-002-compatibility-baseline.md).
 
-Generated release artifacts under `repository/target/`:
-- `com.bpmnstudio.repository-1.1.0-SNAPSHOT.zip` (installable offline Eclipse p2 update site)
-- `com.bpmnstudio.repository-1.1.0-SNAPSHOT.zip.sha256` (SHA-256 checksum)
-- `bpmn-studio-sbom.json` / `bpmn-studio-sbom.xml` (CycloneDX 1.5 SBOM)
+## Installation
 
-## Installing into Eclipse (2025-03 through 2026-06+)
+1. In Eclipse, open **Help > Install New Software...**.
+2. In **Work with**, enter the update site and press Enter:
 
-1. Open Eclipse (`Help > Install New Software...`).
-2. In **Work with**, paste the update site URL and press Enter:
-   ```
+   ```text
    https://amravip.github.io/bpmn-studio/updates/latest/
    ```
-   Offline: download `com.bpmnstudio.repository-<version>.zip` from [Releases](https://github.com/amravip/bpmn-studio/releases) and use **Add... > Archive...** instead.
-3. Select **BPMN Studio — Core Modeler** and any desired runtime extensions (**jBPM**, **Flowable**, **Activiti**, **SDK**).
-4. Complete the wizard and restart Eclipse.
-5. Create a diagram via **File > New > Other... > BPMN Studio > BPMN 2.0 Diagram**, or open any existing `.bpmn` / `.bpmn2` file.
 
-## Verifying Releases
+3. Select **BPMN Studio — Core Modeler** and the runtime extensions you need (Activiti, Flowable, jBPM, SDK), then finish the wizard and restart Eclipse.
 
-Update-site artifacts are PGP-signed. The public key is in [`releng/signing-key.asc`](releng/signing-key.asc):
+For offline installation, download `com.bpmnstudio.repository-<version>.zip` from [Releases](https://github.com/amravip/bpmn-studio/releases) and add it with **Add... > Archive...**. See the [installation guide](docs/user-guide/installation.md) for updating, uninstalling and signature checks.
 
-- Fingerprint: `F896 9F23 770B 4B48 93F9  58FD D0A8 A0D9 DCD1 AF8C`
-- Eclipse shows this key in the trust dialog on first install; check that the fingerprint matches.
+## Quick start
 
-## Validate BPMN files in CI
+1. Choose **File > New > Other... > BPMN Studio > BPMN 2.0 Diagram** and pick the target engine. You can also open any existing `.bpmn` or `.bpmn2` file.
+2. Draw the process on the **Diagram** tab and set element properties in the panel on the right.
+3. Save. Problems appear in the **Problems** view and on the canvas, and quick fixes are offered where available.
 
-`bpmn-studio-cli-<version>.jar` is attached to every [release](https://github.com/amravip/bpmn-studio/releases). It runs the same validation as the editor (OMG BPMN 2.0 XSD, core rules and target-runtime rules) without a GUI, and needs Java 21 or newer.
+The engine profile for each file is chosen in this order: file override, project setting, workspace setting, auto-detection from the file content, and finally Generic BPMN 2.0. See [Getting started](docs/user-guide/getting-started.md). Sample diagrams are in [examples/diagrams](examples/diagrams).
+
+## Components
+
+### Installable features
+
+| Feature | Required | Provides |
+|---|---|---|
+| `com.bpmnstudio.feature.core` | Yes | Editor, renderer, validation and the Generic BPMN 2.0 profile |
+| `com.bpmnstudio.feature.activiti` | No | Activiti 5.x - 9.x profile |
+| `com.bpmnstudio.feature.flowable` | No | Flowable 6.x - 8.x profile |
+| `com.bpmnstudio.feature.jbpm` | No | jBPM 7.74.1.Final profile, including `.wid` work item definitions |
+| `com.bpmnstudio.feature.sdk` | No | Runtime extension SDK and a sample runtime |
+
+### Source modules
+
+| Module | Role |
+|---|---|
+| [`plugins/com.bpmnstudio.core`](plugins/com.bpmnstudio.core) | Document model, commands, XML security and preservation, schema and core validation |
+| [`plugins/com.bpmnstudio.runtime.api`](plugins/com.bpmnstudio.runtime.api) | Engine-neutral runtime API, extension points and runtime registry |
+| [`plugins/com.bpmnstudio.runtime.activitifamily`](plugins/com.bpmnstudio.runtime.activitifamily) | Property sections and rules shared by Activiti and Flowable |
+| [`plugins/com.bpmnstudio.runtime.activiti`](plugins/com.bpmnstudio.runtime.activiti) | Activiti runtime profile |
+| [`plugins/com.bpmnstudio.runtime.flowable`](plugins/com.bpmnstudio.runtime.flowable) | Flowable runtime profile |
+| [`plugins/com.bpmnstudio.runtime.jbpm`](plugins/com.bpmnstudio.runtime.jbpm) | jBPM runtime profile and data-only `.wid` parser |
+| [`plugins/com.bpmnstudio.renderer`](plugins/com.bpmnstudio.renderer) | Offline bpmn-js canvas hosted in an SWT browser |
+| [`plugins/com.bpmnstudio.ui`](plugins/com.bpmnstudio.ui) | Editor, properties panel, markers and quick fixes, wizard, preferences |
+| [`examples/com.bpmnstudio.runtime.sample`](examples/com.bpmnstudio.runtime.sample) | Sample third-party runtime built only on the public API |
+| [`tools/bpmn-studio-cli`](tools/bpmn-studio-cli) | Headless command-line validator |
+| [`tests`](tests) | OSGi tests, jBPM engine tests and Activiti/Flowable converter compatibility tests |
+| [`features`](features), [`repository`](repository) | Eclipse features and the p2 update site with SBOM |
+
+Each module has its own README. The full reference is in [docs/developer/components.md](docs/developer/components.md).
+
+## Command-line validator
+
+`bpmn-studio-cli-<version>.jar` is attached to every [release](https://github.com/amravip/bpmn-studio/releases). It runs the editor's validation without a GUI and needs Java 21 or newer.
 
 ```bash
-# Validate every .bpmn / .bpmn2 file under models/ (directories are scanned recursively)
 java -jar bpmn-studio-cli-1.1.0.jar validate models/
-
-# JUnit XML for CI test reporters; fail only on errors (the default)
 java -jar bpmn-studio-cli-1.1.0.jar validate --format junit --output bpmn-report.xml models/
-
-# Force a runtime profile instead of per-file detection; list the valid ids first
-java -jar bpmn-studio-cli-1.1.0.jar --list-runtimes
-java -jar bpmn-studio-cli-1.1.0.jar validate --runtime com.bpmnstudio.runtime.jbpm.7 --fail-on warning models/
 ```
 
-Text output prints one line per issue, `path:elementId: SEVERITY ruleId message`, followed by a summary line:
+Options, exit codes and CI examples are in the [CLI guide](docs/user-guide/cli.md).
 
-```
-examples/diagrams/validation-errors.bpmn:End_Done: ERROR core.endEvent.outgoingFlow End event 'End_Done' cannot have an outgoing sequence flow ('Flow_OutOfEnd').
-examples/diagrams/validation-errors.bpmn:Task_Orphan: WARNING core.flowNode.disconnected Flow node 'Task_Orphan' has no incoming or outgoing sequence flows in executable process.
-Checked 1 file(s): 3 error(s), 1 warning(s), 0 info(s); 1 file(s) at or above fail-on=error: FAILED
-```
+## Documentation
 
-| Option | Values (default) | Meaning |
-|---|---|---|
-| `--runtime` | `auto`, `generic`, or a runtime id (`auto`) | `auto` detects the runtime per file; an unknown id is a usage error |
-| `--fail-on` | `error`, `warning`, `never` (`error`) | Lowest severity that makes the run fail |
-| `--format` | `text`, `json`, `junit` (`text`) | JSON is `{files:[{path, runtime, issues}], summary}`; JUnit has one failure per failing file |
-| `--output` | file path | Write the report to a file; stdout then gets only the summary line |
-| `--list-runtimes` | | Print runtime ids and names, then exit |
+| Guide | For |
+|---|---|
+| [User guide](docs/user-guide/README.md) | Installing, the editor, Activiti/Flowable, jBPM, validation, CLI, troubleshooting |
+| [Known limitations](docs/user-guide/known-limitations.md) | Current constraints and their workarounds |
+| [Developer guide](docs/developer/README.md) | Architecture, component reference, building, extending, releasing |
+| [Runtime extensions](docs/RUNTIME-EXTENSIONS.md) | Writing your own engine profile |
+| [Architecture decisions](docs/developer/README.md#architecture-decisions) | ADR-001 renderer, ADR-002 compatibility, ADR-003 XML preservation and security |
+| [Changelog](CHANGELOG.md) | Changes in each release |
 
-Exit codes: `0` no issue at or above the threshold, `1` issues at or above the threshold, `2` usage error, unreadable path or no input files. A file that cannot be parsed (malformed XML, DOCTYPE or external entities, or over the size limit) is reported as an `ERROR` for that file and does not stop the run. The tool never fetches anything over the network and never runs scripts or expressions from the models. Directory scans skip `target/`, `node_modules/` and `.git/`, and do not follow symlinks.
+## Building from source
 
-GitHub Actions example, pinned to a release:
+Prerequisites: JDK or JRE 21, Node.js with npm, and the included Maven Wrapper.
 
-```yaml
-- name: Validate BPMN files
-  env:
-    GH_TOKEN: ${{ github.token }}
-    BPMN_STUDIO_VERSION: "1.1.0"
-  run: |
-    gh release download "v$BPMN_STUDIO_VERSION" --repo amravip/bpmn-studio \
-      --pattern "bpmn-studio-cli-$BPMN_STUDIO_VERSION.jar" --dir "$RUNNER_TEMP"
-    java -jar "$RUNNER_TEMP/bpmn-studio-cli-$BPMN_STUDIO_VERSION.jar" \
-      validate --format junit --output bpmn-report.xml models/
+```bash
+npm --prefix plugins/com.bpmnstudio.renderer/frontend ci
+npm --prefix plugins/com.bpmnstudio.renderer/frontend run build
+./mvnw clean install          # on Windows: .\mvnw.cmd clean install
 ```
 
-Without `gh`, download the same asset with `curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.0/bpmn-studio-cli-1.1.0.jar`.
+The installable update site is written to `repository/target/`. The engine integration tests, the CLI build and the development setup are described in [docs/developer/building.md](docs/developer/building.md).
+
+## Release verification
+
+Releases are PGP-signed and published with a SHA-256 checksum and a CycloneDX SBOM. The public key is [`releng/signing-key.asc`](releng/signing-key.asc), fingerprint `F896 9F23 770B 4B48 93F9  58FD D0A8 A0D9 DCD1 AF8C`. Eclipse shows this key in its trust dialog on first install; check that the fingerprint matches. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Bug reports and feature requests go to [GitHub issues](https://github.com/amravip/bpmn-studio/issues). Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 
-Original source code is licensed under the **Apache License, Version 2.0 (Apache-2.0)** (`LICENSE`). See `NOTICE` for third-party licenses including the `bpmn.io` License.
+The original source code is licensed under the [Apache License 2.0](LICENSE). The bundled bpmn-js is used under the bpmn.io License, which requires its watermark to stay visible. See [NOTICE](NOTICE) for third-party licenses.

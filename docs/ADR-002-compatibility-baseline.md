@@ -20,6 +20,6 @@
 ## Upgrading to Java 21 / Newer Eclipse Targets
 
 To target Eclipse 2024-12+ exclusively with Java 21:
-1. Update `releng/target-platform/bpmn-studio.target` repository URL to `https://download.eclipse.org/releases/2024-12`.
+1. Update `releng/target-platform/com.bpmnstudio.target.target` repository URL to `https://download.eclipse.org/releases/2024-12`.
 2. Update `Bundle-RequiredExecutionEnvironment` to `JavaSE-21` and `maven.compiler.release` to `21`.
 3. Build with JDK 21+.
