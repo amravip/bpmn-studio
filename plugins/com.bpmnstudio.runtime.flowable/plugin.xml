@@ -5,7 +5,7 @@
       <runtime
             class="com.bpmnstudio.runtime.flowable.FlowableTargetRuntime"
             id="com.bpmnstudio.runtime.flowable"
-            name="Flowable 7.x / 6.8.x">
+            name="Flowable 6.x - 8.x">
       </runtime>
    </extension>
 </plugin>

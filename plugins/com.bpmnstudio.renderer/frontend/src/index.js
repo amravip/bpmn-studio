@@ -96,11 +96,23 @@ function createModeler(dark) {
     if (instance !== modeler || suppressSelectionEvents) {
       return;
     }
-    const selected = (event.newSelection || []).map((el) => ({
-      id: el.id,
-      type: el.type,
-      name: el.businessObject && el.businessObject.name ? el.businessObject.name : ''
-    }));
+    // An external label (e.g. a flow's or an event's name) is its own canvas element with an id such as
+    // 'Flow_1_label'. The host knows only the BPMN element, so report the label's owner instead. The label
+    // itself stays selected on the canvas, so it can still be moved.
+    const seen = new Set();
+    const selected = [];
+    for (const shown of event.newSelection || []) {
+      const el = shown.labelTarget || shown;
+      if (seen.has(el.id)) {
+        continue;
+      }
+      seen.add(el.id);
+      selected.push({
+        id: el.id,
+        type: el.type,
+        name: el.businessObject && el.businessObject.name ? el.businessObject.name : ''
+      });
+    }
     notifyHost('selectionChanged', { elements: selected });
   });
 

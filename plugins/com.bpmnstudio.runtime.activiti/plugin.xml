@@ -5,7 +5,7 @@
       <runtime
             class="com.bpmnstudio.runtime.activiti.ActivitiTargetRuntime"
             id="com.bpmnstudio.runtime.activiti"
-            name="Activiti 7.x / 6.x">
+            name="Activiti 5.x - 9.x">
       </runtime>
    </extension>
 </plugin>

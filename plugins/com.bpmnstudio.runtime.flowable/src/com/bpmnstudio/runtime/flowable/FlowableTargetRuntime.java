@@ -31,12 +31,12 @@ public final class FlowableTargetRuntime implements ITargetRuntime {
 
     @Override
     public String getName() {
-        return "Flowable 7.x / 6.8.x";
+        return "Flowable 6.x - 8.x";
     }
 
     @Override
     public String getEngineVersionRange() {
-        return "6.8.x - 7.1.x";
+        return "6.x - 8.x";
     }
 
     @Override

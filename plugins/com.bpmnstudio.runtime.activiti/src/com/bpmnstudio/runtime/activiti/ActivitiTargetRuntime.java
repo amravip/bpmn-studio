@@ -31,12 +31,12 @@ public final class ActivitiTargetRuntime implements ITargetRuntime {
 
     @Override
     public String getName() {
-        return "Activiti 7.x / 6.x";
+        return "Activiti 5.x - 9.x";
     }
 
     @Override
     public String getEngineVersionRange() {
-        return "6.x - 7.x";
+        return "5.x - 9.x";
     }
 
     @Override

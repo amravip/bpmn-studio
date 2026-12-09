@@ -1,7 +1,7 @@
 # ADR-002: Platform, Toolchain, and Engine Compatibility Baseline
 
 **Status:** Accepted  
-**Date:** 2026-12-08  
+**Date:** 2026-12-08 (engine ranges updated 2026-12-09 to match the engine compatibility tests)  
 **Spec Reference:** Section 7.1, FR-09, NFR-05, Section 10
 
 ## Pinned Baseline Matrix
@@ -13,8 +13,8 @@
 | Build System | **Apache Maven 3.9.9 + Eclipse Tycho 4.0.13** | Mature OSGi/PDE/p2 build lifecycle with full Java 21 and Eclipse 2025+ support. |
 | Embedded Renderer | **`bpmn-js` 17.11.1** (bundled offline via `esbuild`) | Stable BPMN 2.0.2 modeling engine with pinned `package-lock.json` and preserved `bpmn.io` watermark. |
 | jBPM Reference Baseline | **jBPM `7.74.1.Final`** | Final release of the jBPM 7.x series; namespaces `http://www.jboss.org/drools` and `http://www.bpsim.org/schemas/1.0`. |
-| Flowable Baseline | **Flowable `7.0.x` / `6.8.x`** | Namespace `http://flowable.org/bpmn`. |
-| Activiti Baseline | **Activiti `7.x` / `6.x`** | Namespace `http://activiti.org/bpmn`. |
+| Flowable Baseline | **Flowable `6.x` – `8.x`** | Namespace `http://flowable.org/bpmn`. Saved files are parsed by the real `BpmnXMLConverter` of Flowable 6.0.0 and 8.0.0 (`tests/com.bpmnstudio.engine.compat`). |
+| Activiti Baseline | **Activiti `5.x` – `9.x`** | Namespace `http://activiti.org/bpmn`. Saved files are parsed by the real `BpmnXMLConverter` of Activiti 5.22.0, 6.0.0 and 9.0.0. |
 | Primary Verified OS | **Windows 11 x64** | First-tier target per NFR-05; Linux x64 and macOS ARM64 target environments defined in Tycho configuration for cross-platform p2 packaging. |
 
 ## Upgrading to Java 21 / Newer Eclipse Targets
