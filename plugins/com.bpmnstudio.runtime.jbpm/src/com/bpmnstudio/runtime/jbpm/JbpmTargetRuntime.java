@@ -169,6 +169,13 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
     }
 
     @Override
+    public void forgetProjectResource(String fileName) {
+        if (fileName != null) {
+            discoveredWidTasksByResource.remove(fileName);
+        }
+    }
+
+    @Override
     public List<CustomTaskDescriptor> getCustomTasks() {
         List<CustomTaskDescriptor> all = new ArrayList<>();
         all.add(new CustomTaskDescriptor(

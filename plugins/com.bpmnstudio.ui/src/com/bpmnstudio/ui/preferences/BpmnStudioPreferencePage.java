@@ -33,7 +33,7 @@ public final class BpmnStudioPreferencePage extends FieldEditorPreferencePage im
         String[][] entries = new String[runtimes.size()][2];
         for (int i = 0; i < runtimes.size(); i++) {
             ITargetRuntime rt = runtimes.get(i);
-            entries[i][0] = rt.getName() + " (" + rt.getEngineVersionRange() + ")";
+            entries[i][0] = rt.getName();
             entries[i][1] = rt.getId();
         }
         addField(new ComboFieldEditor(
@@ -41,9 +41,13 @@ public final class BpmnStudioPreferencePage extends FieldEditorPreferencePage im
                 "Default Target Runtime:",
                 entries,
                 getFieldEditorParent()));
-        addField(new BooleanFieldEditor(
-                BpmnUiActivator.PREF_DARK_CANVAS,
-                "Use dark BPMN diagram canvas theme",
+        addField(new ComboFieldEditor(
+                BpmnUiActivator.PREF_CANVAS_THEME,
+                "Diagram canvas theme:",
+                new String[][] {
+                        {"Match Eclipse theme", BpmnUiActivator.CANVAS_THEME_AUTO},
+                        {"Light", BpmnUiActivator.CANVAS_THEME_LIGHT},
+                        {"Dark", BpmnUiActivator.CANVAS_THEME_DARK}},
                 getFieldEditorParent()));
         addField(new BooleanFieldEditor(
                 BpmnUiActivator.PREF_SHOW_GRID,

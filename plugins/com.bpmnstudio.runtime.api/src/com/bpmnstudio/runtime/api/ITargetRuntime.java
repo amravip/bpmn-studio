@@ -103,4 +103,12 @@ public interface ITargetRuntime {
      */
     default void onProjectResource(String fileName, String textContent) {
     }
+
+    /**
+     * Forgets a declarative resource previously passed to {@link #onProjectResource(String, String)} under the same
+     * {@code fileName}, because the file was deleted, moved away or changed. Runtimes that keep nothing per resource
+     * need not override this. Called from the workspace listener, so it must not touch the UI.
+     */
+    default void forgetProjectResource(String fileName) {
+    }
 }

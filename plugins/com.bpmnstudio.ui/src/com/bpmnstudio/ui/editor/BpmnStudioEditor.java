@@ -332,9 +332,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             @Override
             public void onRendererReady() {
                 Display.getDefault().asyncExec(() -> {
-                    boolean dark = BpmnUiActivator.getDefault() != null
-                            && BpmnUiActivator.getDefault().getPreferenceStore().getBoolean(BpmnUiActivator.PREF_DARK_CANVAS);
-                    renderer.setDarkTheme(dark);
+                    renderer.setDarkTheme(darkCanvas());
                     if (document.isGraphicalReadOnly()) {
                         renderer.setReadOnly(true, document.getGraphicalReadOnlyReason());
                     }
@@ -424,6 +422,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             gridPreferenceListener = event -> {
                 if (BpmnUiActivator.PREF_SHOW_GRID.equals(event.getProperty())) {
                     applyGridPreference();
+                } else if (BpmnUiActivator.PREF_CANVAS_THEME.equals(event.getProperty()) && renderer != null) {
+                    renderer.setDarkTheme(darkCanvas());
                 }
             };
             preferences.addPropertyChangeListener(gridPreferenceListener);
@@ -529,6 +529,30 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 reportError("Could not save the grid preference: " + ex.getMessage());
             }
         }
+    }
+
+    /**
+     * Whether the canvas should use dark colours. "Match Eclipse theme" (the default) reads the editor's own
+     * background, which the active Eclipse theme styles, so it works for any dark theme without an e4 dependency.
+     */
+    private boolean darkCanvas() {
+        IPreferenceStore store = preferenceStore();
+        String choice = store == null ? BpmnUiActivator.CANVAS_THEME_AUTO
+                : store.getString(BpmnUiActivator.PREF_CANVAS_THEME);
+        if (BpmnUiActivator.CANVAS_THEME_DARK.equals(choice)) {
+            return true;
+        }
+        if (BpmnUiActivator.CANVAS_THEME_LIGHT.equals(choice)) {
+            return false;
+        }
+        Composite container = getContainer();
+        if (container == null || container.isDisposed()) {
+            return false;
+        }
+        org.eclipse.swt.graphics.RGB bg = container.getBackground().getRGB();
+        // Relative luminance (sRGB weights); below the midpoint the theme is dark.
+        double luminance = (0.2126 * bg.red + 0.7152 * bg.green + 0.0722 * bg.blue) / 255.0;
+        return luminance < 0.5;
     }
 
     /** Brings the toolbar item and the canvas in line with the grid preference (also called on every change). */
@@ -1255,8 +1279,68 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         return super.getAdapter(adapter);
     }
 
+    /**
+     * Keeps the active runtime's declarative resources (.wid work item definitions) in step with the workspace: a
+     * deleted or moved-away file is forgotten, and a new or changed file is read again. Reading runs in a job, and
+     * the properties panel (which lists custom tasks) is refreshed on the UI thread afterwards.
+     */
+    private void syncDeclarativeResources(IResourceChangeEvent event) {
+        ITargetRuntime runtime = activeRuntime;
+        IResourceDelta root = event.getDelta();
+        if (runtime == null || root == null) {
+            return;
+        }
+        List<String> removed = new ArrayList<>();
+        List<IFile> updated = new ArrayList<>();
+        try {
+            root.accept(delta -> {
+                IResource res = delta.getResource();
+                if (res.getType() != IResource.FILE || !"wid".equalsIgnoreCase(res.getFileExtension())) {
+                    return true;
+                }
+                if (delta.getKind() == IResourceDelta.REMOVED) {
+                    removed.add(res.getFullPath().toString());
+                } else if (delta.getKind() == IResourceDelta.ADDED
+                        || (delta.getFlags() & IResourceDelta.CONTENT) != 0) {
+                    updated.add((IFile) res);
+                }
+                return true;
+            });
+        } catch (CoreException ignored) {
+            return;
+        }
+        if (removed.isEmpty() && updated.isEmpty()) {
+            return;
+        }
+        Job job = Job.create("Updating BPMN runtime resources", monitor -> {
+            for (String path : removed) {
+                runtime.forgetProjectResource(path);
+            }
+            for (IFile file : updated) {
+                // The same key as the project scan, so a re-read replaces the file's earlier tasks.
+                String path = file.getFullPath().toString();
+                String content;
+                try (InputStream in = file.getContents()) {
+                    content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                } catch (Exception ex) {
+                    runtime.forgetProjectResource(path); // unreadable or gone: it must leave no tasks behind
+                    continue;
+                }
+                try {
+                    runtime.onProjectResource(path, content);
+                } catch (RuntimeException ex) {
+                    runtime.forgetProjectResource(path); // a malformed descriptor contributes nothing
+                }
+            }
+            Display.getDefault().asyncExec(() -> refreshPropertiesPanel(selectedElementId));
+        });
+        job.setSystem(true);
+        job.schedule();
+    }
+
     @Override
     public void resourceChanged(IResourceChangeEvent event) {
+        syncDeclarativeResources(event);
         if (savingInternally || !(getEditorInput() instanceof IFileEditorInput fileInput)) {
             return;
         }

@@ -1,8 +1,13 @@
 # BPMN Studio Roadmap
 
-Status as of 2026-12-08 (v1.0.1). Priorities come from a feature comparison with the
+Status as of 2026-12-09 (v1.1.0). Priorities come from a feature comparison with the
 Eclipse BPMN2 Modeler (Graphiti/EMF based, last release line 1.5.x) and from what
 developers need day to day.
+
+Done in 1.1: Activiti/Flowable engine wiring in the properties panel (priority 1b), the headless
+`bpmn-studio-cli` validator (priority 4), inline field validation with quick fixes (U4, part of U6:
+timer previews), canvas Ctrl+Z/Ctrl+Y routed to the editor's undo stack, and a canvas theme that follows
+the Eclipse theme (U7, theme part).
 
 ## Where BPMN Studio already leads
 
@@ -71,7 +76,7 @@ Every UI change follows [UX-GUIDELINES.md](UX-GUIDELINES.md). Planned work, in o
 | U4 | Inline validation (`ControlDecoration`) + Problems double-click selects element | Errors only in the status label and Problems view |
 | U5 | Platform undo/redo and key bindings (Ctrl+Z/Y, Edit menu, `IUndoContext`) | Custom Undo/Redo buttons |
 | U6 | Helpers: ISO-8601 timer dialog with preview, script/expression editor dialog, content assist | Raw text fields |
-| U7 | Automatic Eclipse dark-theme sync; outline icons and selection linking | Manual theme, text-only outline |
+| U7 | Automatic Eclipse dark-theme sync *(done in 1.1)*; outline icons and selection linking | Text-only outline |
 | U8 | Wizard polish: template gallery with previews, runtime choice up front | Plain form wizard |
 
 U1–U3 come first because they change what users see in every session.

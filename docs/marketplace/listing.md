@@ -1,7 +1,7 @@
 # Eclipse Marketplace listing — BPMN Studio
 
 Paste each section into the matching field at marketplace.eclipse.org → Add Content → Solution.
-Logo: `logo-120.png` (the listing thumbnail), with `logo.svg` / `logo-256.png` as sources.
+Logo: `docs/marketplace/logo-120.png` (the listing thumbnail), with `logo.svg` / `logo-256.png` as sources.
 
 ---
 
@@ -34,7 +34,9 @@ BPMN Studio is a modern graphical BPMN 2.0.2 editor for Eclipse 2025-03 and newe
 - **Fully offline canvas.** A bundled bpmn-js diagram editor runs inside Eclipse with a strict content-security policy and local-only navigation. No network access is needed to model.
 - **Secure by default.** DTDs and external entities are disabled, XML size and nesting depth are bounded, and scripts, expressions or `.wid` handlers are never executed while you model.
 - **Layered validation.** Offline OMG BPMN 2.0.2 schema checks, core modeling rules and runtime-specific rules show up as Eclipse problem markers, with quick fixes where available.
-- **Undo/redo for every edit**, a source view, an outline, SVG/PNG export, and light and dark themes.
+- **Feedback while you type.** Timer fields preview cron and ISO-8601 values in plain words ("Every day at 02:00"), conditions are checked as you write them, and each element's problems appear at the top of its properties with one-click fixes.
+- **Gateways made clear.** Edit every outgoing branch condition from the gateway itself, and get warned when a default flow has a condition the engine will ignore.
+- **Undo/redo for every edit**, a source view, an outline, SVG/PNG export, and a canvas that follows your Eclipse light or dark theme.
 - **CI validation.** A command-line validator runs the same checks in your build pipeline.
 
 **Pick your runtime (each one is optional)**

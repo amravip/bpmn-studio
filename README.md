@@ -71,14 +71,14 @@ Update-site artifacts are PGP-signed. The public key is in [`releng/signing-key.
 
 ```bash
 # Validate every .bpmn / .bpmn2 file under models/ (directories are scanned recursively)
-java -jar bpmn-studio-cli-1.0.0.jar validate models/
+java -jar bpmn-studio-cli-1.1.0.jar validate models/
 
 # JUnit XML for CI test reporters; fail only on errors (the default)
-java -jar bpmn-studio-cli-1.0.0.jar validate --format junit --output bpmn-report.xml models/
+java -jar bpmn-studio-cli-1.1.0.jar validate --format junit --output bpmn-report.xml models/
 
 # Force a runtime profile instead of per-file detection; list the valid ids first
-java -jar bpmn-studio-cli-1.0.0.jar --list-runtimes
-java -jar bpmn-studio-cli-1.0.0.jar validate --runtime com.bpmnstudio.runtime.jbpm.7 --fail-on warning models/
+java -jar bpmn-studio-cli-1.1.0.jar --list-runtimes
+java -jar bpmn-studio-cli-1.1.0.jar validate --runtime com.bpmnstudio.runtime.jbpm.7 --fail-on warning models/
 ```
 
 Text output prints one line per issue, `path:elementId: SEVERITY ruleId message`, followed by a summary line:
@@ -105,7 +105,7 @@ GitHub Actions example, pinned to a release:
 - name: Validate BPMN files
   env:
     GH_TOKEN: ${{ github.token }}
-    BPMN_STUDIO_VERSION: "1.0.0"
+    BPMN_STUDIO_VERSION: "1.1.0"
   run: |
     gh release download "v$BPMN_STUDIO_VERSION" --repo amravip/bpmn-studio \
       --pattern "bpmn-studio-cli-$BPMN_STUDIO_VERSION.jar" --dir "$RUNNER_TEMP"
@@ -113,7 +113,7 @@ GitHub Actions example, pinned to a release:
       validate --format junit --output bpmn-report.xml models/
 ```
 
-Without `gh`, download the same asset with `curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.0.0/bpmn-studio-cli-1.0.0.jar`.
+Without `gh`, download the same asset with `curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.0/bpmn-studio-cli-1.1.0.jar`.
 
 ## License
 

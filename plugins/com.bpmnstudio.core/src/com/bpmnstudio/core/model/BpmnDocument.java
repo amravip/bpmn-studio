@@ -280,15 +280,28 @@ public final class BpmnDocument {
         return null;
     }
 
+    /**
+     * BPMN 2.0 elements with the given local name, in document order. Uses one walk of the tree rather than a live
+     * {@code getElementsByTagNameNS} NodeList: on the DOM implementation the OSGi test runtime uses, every
+     * {@code item()} and {@code getLength()} call rescans the list, which made validation quadratic (QA-015).
+     */
     public List<Element> getElementsByBpmnLocalName(String localName) {
         List<Element> results = new ArrayList<>();
-        NodeList nodes = dom.getElementsByTagNameNS(BpmnNamespaces.BPMN2, localName);
-        for (int i = 0; i < nodes.getLength(); i++) {
-            if (nodes.item(i) instanceof Element el) {
-                results.add(el);
-            }
-        }
+        collectBpmnElements(dom.getDocumentElement(), localName, results);
         return results;
+    }
+
+    private static void collectBpmnElements(Element el, String localName, List<Element> acc) {
+        if (BpmnNamespaces.BPMN2.equals(el.getNamespaceURI()) && localName.equals(el.getLocalName())) {
+            acc.add(el);
+        }
+        Node child = el.getFirstChild();
+        while (child != null) {
+            if (child.getNodeType() == Node.ELEMENT_NODE) {
+                collectBpmnElements((Element) child, localName, acc);
+            }
+            child = child.getNextSibling();
+        }
     }
 
     public List<Element> getProcesses() {
