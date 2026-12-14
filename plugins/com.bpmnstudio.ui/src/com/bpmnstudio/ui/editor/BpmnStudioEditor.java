@@ -9,6 +9,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,14 +45,14 @@ import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
+import org.eclipse.swt.custom.StackLayout;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
@@ -61,17 +62,21 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Menu;
 import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.ToolBar;
-import org.eclipse.swt.widgets.Text;
 import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorSite;
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IPageLayout;
+import org.eclipse.ui.IPartListener;
+import org.eclipse.ui.ISharedImages;
+import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.dialogs.ElementListSelectionDialog;
 import org.eclipse.ui.dialogs.SaveAsDialog;
+import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.ide.IGotoMarker;
 import org.eclipse.ui.part.FileEditorInput;
 import org.eclipse.ui.part.MultiPageEditorPart;
@@ -84,18 +89,22 @@ import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.RenameIdCommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
 import com.bpmnstudio.core.command.SnapshotCommand;
+import com.bpmnstudio.core.layout.DiagramCoverage;
 import com.bpmnstudio.core.layout.DiagramLayoutGenerator;
+import com.bpmnstudio.core.layout.FreeSpacePlacement;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.Choice;
 import com.bpmnstudio.core.properties.ProcessCatalog;
 import com.bpmnstudio.core.properties.ReferenceKind;
 import com.bpmnstudio.core.validation.ValidationIssue;
 import com.bpmnstudio.core.validation.ValidationSeverity;
+import com.bpmnstudio.core.xml.XmlProblem;
 import com.bpmnstudio.renderer.IBpmnRenderer;
 import com.bpmnstudio.renderer.SwtBpmnJsRenderer;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
 import com.bpmnstudio.runtime.api.GenericBpmnRuntime;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
+import com.bpmnstudio.runtime.api.PaletteEntryDescriptor;
 import com.bpmnstudio.runtime.api.RuntimeRegistry;
 import com.bpmnstudio.ui.BpmnImages;
 import com.bpmnstudio.ui.BpmnUiActivator;
@@ -136,8 +145,31 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     private IPropertyChangeListener gridPreferenceListener;
     private ValidationSummary validationSummary;
     private PropertiesPanel propertiesPanel;
-    private Text sourceText;
+    private XmlSourceViewer sourceView;
     private Label sourceErrorLabel;
+    private Button sourceApplyButton;
+
+    /** Switches between the diagram and the recovery panel; its parent is the diagram page. */
+    private StackLayout pageStack;
+    private Composite diagramArea;
+    private Composite recoveryPanel;
+    private Label recoveryProblemLabel;
+    private Label recoveryHintLabel;
+    /** Set when the file did not load as a diagram; the editor then shows the recovery panel and the raw source. */
+    private XmlProblem loadProblem;
+    /** The file's text while there is no document (recovery mode), so the XML Source page can show and edit it. */
+    private String recoverySourceText;
+    /** True after a recovered file was applied as a diagram: it differs from the disk until saved. */
+    private boolean recoveredUnsaved;
+
+    /** Info bar above the canvas for a process without diagram layout (or with part of it). */
+    private Composite infoBar;
+    private Label infoLabel;
+
+    /** Palette entries sent to the canvas, by id, so a created element can be given its entry's defaults. */
+    private final Map<String, PaletteEntryDescriptor> paletteDefaults = new HashMap<>();
+    private IPartListener partListener;
+    private IWorkbenchPage partPage;
 
     private String runtimeWarning;
     private String selectedElementId;
@@ -158,6 +190,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     /** Bytes of the file as last read or written by this editor, to ignore events that change nothing. */
     private byte[] lastDiskBytes;
     private boolean syncingSourceText;
+
+    /** Default size of a new custom task, as bpmn-js draws a task. */
+    private static final int NEW_TASK_WIDTH = 100;
+    private static final int NEW_TASK_HEIGHT = 80;
 
     private final PropertiesPanel.Host propertyHost = new PropertiesPanel.Host() {
         @Override
@@ -183,8 +219,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         @Override
         public void addCustomTask(CustomTaskDescriptor task) {
             pendingCustomTask = task;
-            if (renderer != null) {
-                renderer.addCustomTask(task.baseBpmnType(), task.name());
+            if (renderer != null && document != null) {
+                // Placed to the right of the existing shapes, so the new task never lands on top of one.
+                FreeSpacePlacement.Centre centre = FreeSpacePlacement.centreFor(document, NEW_TASK_WIDTH, NEW_TASK_HEIGHT);
+                renderer.addCustomTask(task.baseBpmnType(), task.name(), centre.x(), centre.y());
             }
         }
 
@@ -205,12 +243,45 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         commandStack.addListener(stack -> {
             updateDirty();
             refreshSourceTextFromDocument();
-            if (outlinePage != null) {
+            if (outlinePage != null && document != null) {
                 outlinePage.refresh(document);
             }
             updateUndoRedoItems();
             refreshPropertiesPanel(selectedElementId);
+            refreshDiagramCoverage();
         });
+        // The status line belongs to the editor that is active. A message from this editor must not stay on screen
+        // after the user moves to another part.
+        partPage = getSite().getPage();
+        partListener = new IPartListener() {
+            @Override
+            public void partDeactivated(IWorkbenchPart part) {
+                if (part == BpmnStudioEditor.this) {
+                    clearStatusMessages();
+                }
+            }
+
+            @Override
+            public void partActivated(IWorkbenchPart part) {
+                // nothing to do: messages are set by actions, not by activation
+            }
+
+            @Override
+            public void partBroughtToTop(IWorkbenchPart part) {
+                // nothing to do
+            }
+
+            @Override
+            public void partClosed(IWorkbenchPart part) {
+                // nothing to do
+            }
+
+            @Override
+            public void partOpened(IWorkbenchPart part) {
+                // nothing to do
+            }
+        };
+        partPage.addPartListener(partListener);
     }
 
     /**
@@ -242,7 +313,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                     // Rebuild this project's set from what exists now, so a .wid deleted while no editor was open is dropped.
                     targetRuntime.forgetProjectResources(scope);
                     scanDeclarativeFiles(project, targetRuntime, monitor);
-                    Display.getDefault().asyncExec(() -> refreshPropertiesPanel(selectedElementId));
+                    Display.getDefault().asyncExec(() -> {
+                        refreshPropertiesPanel(selectedElementId);
+                        pushPaletteEntries();
+                    });
                 } catch (CoreException ignored) {
                     // non-fatal workspace scan failure
                 }
@@ -279,22 +353,46 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
     }
 
+    /**
+     * Loads the file. A file that does not load as a diagram (malformed XML, or rejected for security reasons) still
+     * opens: the editor enters recovery mode and shows the error with its XML source (see enterRecovery).
+     */
     private void loadDocumentFromInput(IEditorInput input) throws PartInitException {
         if (input instanceof IFileEditorInput fileInput) {
             IFile file = fileInput.getFile();
+            byte[] bytes;
             try (InputStream in = file.getContents()) {
-                byte[] bytes = in.readAllBytes();
-                this.document = BpmnDocument.load(bytes);
-                lastDiskBytes = bytes;
+                bytes = in.readAllBytes();
             } catch (Exception e) {
-                throw new PartInitException("Failed to open BPMN 2.0 file '" + file.getName() + "': " + e.getMessage(), e);
+                throw new PartInitException("Failed to read BPMN 2.0 file '" + file.getName() + "': " + e.getMessage(), e);
+            }
+            lastDiskBytes = bytes;
+            try {
+                this.document = BpmnDocument.load(bytes);
+                this.loadProblem = null;
+            } catch (Exception e) {
+                enterRecovery(bytes, e);
             }
         } else {
             throw new PartInitException("Unsupported editor input: " + input.getClass().getName());
         }
     }
 
+    /** Recovery mode: no diagram; the raw text is kept for the XML Source page, and the problem is reported. */
+    private void enterRecovery(byte[] bytes, Exception error) {
+        this.document = null;
+        this.loadProblem = XmlProblem.describe(error);
+        this.recoverySourceText = new String(bytes, StandardCharsets.UTF_8);
+        this.recoveredUnsaved = false;
+    }
+
     private void resolveTargetRuntime() {
+        if (document == null) {
+            // Nothing to detect a runtime from until the file parses; the generic runtime is the safe default.
+            this.activeRuntime = new GenericBpmnRuntime();
+            this.runtimeWarning = null;
+            return;
+        }
         String fileOverride = null;
         String projectSetting = null;
         if (getEditorInput() instanceof IFileEditorInput fileInput) {
@@ -331,10 +429,17 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     private void createDiagramPage() {
-        Composite root = new Composite(getContainer(), SWT.NONE);
+        // The page stacks the diagram and the recovery panel; only one is visible at a time (see showDiagramOrRecovery).
+        Composite pageRoot = new Composite(getContainer(), SWT.NONE);
+        pageStack = new StackLayout();
+        pageRoot.setLayout(pageStack);
+
+        Composite root = new Composite(pageRoot, SWT.NONE);
         root.setLayout(new GridLayout(1, false));
+        diagramArea = root;
 
         createToolbarRow(root);
+        createInfoBar(root);
 
         // Split canvas + contextual properties panel
         SashForm sash = new SashForm(root, SWT.HORIZONTAL);
@@ -347,7 +452,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             public void onRendererReady() {
                 Display.getDefault().asyncExec(() -> {
                     renderer.setDarkTheme(darkCanvas());
-                    if (document.isGraphicalReadOnly()) {
+                    if (document != null && document.isGraphicalReadOnly()) {
                         renderer.setReadOnly(true, document.getGraphicalReadOnlyReason());
                     }
                     reloadRendererFromDocument();
@@ -380,42 +485,24 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             }
 
             @Override
-            public void onCustomTaskCreated(String elementId) {
+            public void onCustomTaskCreated(String elementId, String paletteEntryId) {
+                // The canvas sends the diagram first, so the element exists by the time this runs. The defaults are
+                // a second undoable step, right after the step that added the element.
                 Display.getDefault().asyncExec(() -> {
-                    CustomTaskDescriptor task = pendingCustomTask;
-                    pendingCustomTask = null;
-                    if (task == null || elementId == null) {
-                        return;
-                    }
-                    if (document.findElementById(elementId) == null) {
-                        reportError("Could not apply " + task.name() + " defaults: the new element was not found.");
-                        return;
-                    }
-                    Map<String, String> vendorNs = activeRuntime.getVendorNamespaces();
-                    List<ICommand> defaults = new ArrayList<>();
-                    for (Map.Entry<String, String> attr : task.defaultAttributes().entrySet()) {
-                        String qName = attr.getKey();
-                        String nsUri = null;
-                        String local = qName;
-                        int colon = qName.indexOf(':');
-                        if (colon > 0) {
-                            String prefix = qName.substring(0, colon);
-                            nsUri = vendorNs.get(prefix);
-                            local = qName.substring(colon + 1);
-                        }
-                        defaults.add(new SetAttributeCommand(document, elementId, nsUri, qName, local, attr.getValue()));
-                    }
-                    if (!defaults.isEmpty()) {
-                        // One undo step for all defaults, so undoing removes them together.
-                        try {
-                            commandStack.execute(new CompositeCommand("Set " + task.name() + " defaults", defaults));
-                        } catch (RuntimeException ex) {
-                            reportError("Could not apply " + task.name() + " defaults: " + ex.getMessage());
+                    if (paletteEntryId != null) {
+                        PaletteEntryDescriptor entry = paletteDefaults.get(paletteEntryId);
+                        if (entry == null) {
+                            reportError("Could not apply the custom task defaults: the palette entry is no longer available.");
                             return;
                         }
+                        applyCustomTaskDefaults(elementId, entry.label(), entry.defaultAttributes());
+                        return;
                     }
-                    runValidation();
-                    refreshPropertiesPanel(elementId);
+                    CustomTaskDescriptor task = pendingCustomTask;
+                    pendingCustomTask = null;
+                    if (task != null) {
+                        applyCustomTaskDefaults(elementId, task.name(), task.defaultAttributes());
+                    }
                 });
             }
 
@@ -447,9 +534,194 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         propertiesPanel.setResourceScope(resourceScope());
         sash.setWeights(66, 34);
         refreshPropertiesPanel(null);
+        pushPaletteEntries();
 
-        int idx = addPage(root);
+        recoveryPanel = createRecoveryPanel(pageRoot);
+        showDiagramOrRecovery();
+        refreshDiagramCoverage();
+
+        int idx = addPage(pageRoot);
         setPageText(idx, "Diagram");
+    }
+
+    /**
+     * Shows the diagram, or in recovery mode the panel that explains why the file did not open and offers the XML
+     * source and the text editor.
+     */
+    private void showDiagramOrRecovery() {
+        if (pageStack == null) {
+            return;
+        }
+        boolean recovering = document == null;
+        pageStack.topControl = recovering ? recoveryPanel : diagramArea;
+        Composite host = diagramArea.getParent();
+        host.layout(true, true);
+        refreshRecoveryPanel();
+    }
+
+    /** The panel for a file that does not open as a diagram. Its text follows the problem's kind (see XmlProblem). */
+    private Composite createRecoveryPanel(Composite parent) {
+        Composite panel = new Composite(parent, SWT.NONE);
+        GridLayout layout = new GridLayout(1, false);
+        layout.marginWidth = 32;
+        layout.marginHeight = 32;
+        layout.verticalSpacing = 12;
+        panel.setLayout(layout);
+
+        Composite headline = new Composite(panel, SWT.NONE);
+        headline.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        GridLayout headlineLayout = new GridLayout(2, false);
+        headlineLayout.marginWidth = 0;
+        headlineLayout.marginHeight = 0;
+        headlineLayout.horizontalSpacing = 8;
+        headline.setLayout(headlineLayout);
+        Label icon = new Label(headline, SWT.NONE);
+        icon.setImage(PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJS_ERROR_TSK));
+        icon.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
+        Label title = new Label(headline, SWT.WRAP);
+        title.setText("This BPMN file could not be opened as a diagram.");
+        title.setFont(JFaceResources.getFontRegistry().getBold(JFaceResources.DIALOG_FONT));
+        title.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        recoveryProblemLabel = new Label(panel, SWT.WRAP);
+        recoveryProblemLabel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        recoveryHintLabel = new Label(panel, SWT.WRAP);
+        recoveryHintLabel.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+
+        Composite buttons = new Composite(panel, SWT.NONE);
+        buttons.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, false, false));
+        GridLayout buttonLayout = new GridLayout(2, false);
+        buttonLayout.marginWidth = 0;
+        buttonLayout.marginHeight = 0;
+        buttons.setLayout(buttonLayout);
+        Button showSource = new Button(buttons, SWT.PUSH);
+        showSource.setText("Show in XML Source");
+        showSource.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                showProblemInXmlSource();
+            }
+        });
+        Button openText = new Button(buttons, SWT.PUSH);
+        openText.setText("Open with Text Editor");
+        openText.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                openWithTextEditor();
+            }
+        });
+        return panel;
+    }
+
+    private void refreshRecoveryPanel() {
+        if (recoveryProblemLabel == null || recoveryProblemLabel.isDisposed() || loadProblem == null) {
+            return;
+        }
+        String where = loadProblem.location();
+        recoveryProblemLabel.setText((where.isEmpty() ? "" : "At " + where + ": ") + loadProblem.message());
+        recoveryHintLabel.setText(loadProblem.repairable()
+                ? "Fix the XML on the XML Source page, then choose Apply XML Source to Diagram. The file on disk "
+                        + "does not change until you save."
+                : "BPMN Studio does not edit this file as a diagram because it was rejected for security reasons. "
+                        + "Its XML can still be viewed on the XML Source page.");
+        recoveryProblemLabel.getParent().layout(true, true);
+    }
+
+    /** Shows the XML Source page and, when the parser reported a position, moves the caret to it. */
+    private void showProblemInXmlSource() {
+        setActivePage(sourcePageIndex);
+        if (sourceView != null && loadProblem != null && loadProblem.line() > 0) {
+            sourceView.revealLine(loadProblem.line(), Math.max(1, loadProblem.column()));
+        }
+    }
+
+    private void openWithTextEditor() {
+        if (!(getEditorInput() instanceof IFileEditorInput fileInput)) {
+            return;
+        }
+        try {
+            IDE.openEditor(getSite().getPage(), fileInput.getFile(), "org.eclipse.ui.DefaultTextEditor");
+        } catch (PartInitException ex) {
+            reportError("Could not open the file in the text editor: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * The info bar above the canvas: a process without diagram layout, or with only part of it, gets a one-click
+     * "Generate Layout" (the same undoable command as the toolbar button). Hidden when nothing is missing.
+     */
+    private void createInfoBar(Composite root) {
+        infoBar = new Composite(root, SWT.BORDER);
+        GridLayout layout = new GridLayout(3, false);
+        layout.marginWidth = 8;
+        layout.marginHeight = 4;
+        layout.horizontalSpacing = 8;
+        infoBar.setLayout(layout);
+        GridData barData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        infoBar.setLayoutData(barData);
+        Label icon = new Label(infoBar, SWT.NONE);
+        icon.setImage(PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJS_INFO_TSK));
+        icon.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        infoLabel = new Label(infoBar, SWT.NONE);
+        infoLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        Button generate = new Button(infoBar, SWT.PUSH);
+        generate.setText("Generate Layout");
+        generate.setToolTipText("Create the missing diagram shapes (undoable)");
+        generate.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(SelectionEvent e) {
+                repairLayoutAction();
+            }
+        });
+        barData.exclude = true;
+        infoBar.setVisible(false);
+    }
+
+    /** Shows the info bar with the coverage message, or hides it when the diagram layout is complete. */
+    private void refreshDiagramCoverage() {
+        if (infoBar == null || infoBar.isDisposed()) {
+            return;
+        }
+        String message = null;
+        if (document != null && !document.isGraphicalReadOnly()) {
+            DiagramCoverage coverage = DiagramCoverage.of(document);
+            message = switch (coverage.status()) {
+                case NONE -> "This process has no diagram layout.";
+                case PARTIAL -> coverage.missing() + (coverage.missing() == 1
+                        ? " element has no shape in the diagram." : " elements have no shape in the diagram.");
+                case COMPLETE -> null;
+            };
+        }
+        boolean show = message != null;
+        if (show) {
+            infoLabel.setText(message);
+        }
+        if (infoBar.getVisible() != show) {
+            infoBar.setVisible(show);
+            ((GridData) infoBar.getLayoutData()).exclude = !show;
+            infoBar.getParent().layout(true, true);
+        }
+    }
+
+    /** Canvas palette entries for the active runtime and this project; also remembers them for created elements. */
+    private List<IBpmnRenderer.PaletteEntry> canvasPaletteEntries() {
+        paletteDefaults.clear();
+        List<IBpmnRenderer.PaletteEntry> entries = new ArrayList<>();
+        if (activeRuntime == null) {
+            return entries;
+        }
+        for (PaletteEntryDescriptor entry : activeRuntime.getPaletteEntries(resourceScope())) {
+            paletteDefaults.put(entry.id(), entry);
+            entries.add(new IBpmnRenderer.PaletteEntry(entry.id(), entry.group(), entry.label(), entry.bpmnLocalName()));
+        }
+        return entries;
+    }
+
+    /** Sends the custom task palette to the canvas. Call on the UI thread; the canvas applies it once it is ready. */
+    private void pushPaletteEntries() {
+        if (renderer != null) {
+            renderer.setPaletteEntries(canvasPaletteEntries());
+        }
     }
 
     /** Icon toolbar (edit, view, layout, export groups), validation summary, and the runtime selector. */
@@ -673,7 +945,48 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
     }
 
+    /**
+     * The custom task's default attributes are set as one undoable step, so undo removes them together. The element
+     * itself was added by the canvas step before it.
+     */
+    private void applyCustomTaskDefaults(String elementId, String taskName, Map<String, String> defaultAttributes) {
+        if (document == null) {
+            return;
+        }
+        if (document.findElementById(elementId) == null) {
+            reportError("Could not apply " + taskName + " defaults: the new element was not found.");
+            return;
+        }
+        Map<String, String> vendorNs = activeRuntime.getVendorNamespaces();
+        List<ICommand> defaults = new ArrayList<>();
+        for (Map.Entry<String, String> attr : defaultAttributes.entrySet()) {
+            String qName = attr.getKey();
+            String nsUri = null;
+            String local = qName;
+            int colon = qName.indexOf(':');
+            if (colon > 0) {
+                String prefix = qName.substring(0, colon);
+                nsUri = vendorNs.get(prefix);
+                local = qName.substring(colon + 1);
+            }
+            defaults.add(new SetAttributeCommand(document, elementId, nsUri, qName, local, attr.getValue()));
+        }
+        if (!defaults.isEmpty()) {
+            try {
+                commandStack.execute(new CompositeCommand("Set " + taskName + " defaults", defaults));
+            } catch (RuntimeException ex) {
+                reportError("Could not apply " + taskName + " defaults: " + ex.getMessage());
+                return;
+            }
+        }
+        runValidation();
+        refreshPropertiesPanel(elementId);
+    }
+
     private void repairLayoutAction() {
+        if (document == null) {
+            return;
+        }
         try {
             // Dry run on a copy, so a file that is already complete gets no undo entry and no dirty state.
             if (DiagramLayoutGenerator.generateMissingDi(BpmnDocument.fromString(document.toXmlString())) == 0) {
@@ -700,12 +1013,21 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         bar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         bar.setLayout(new GridLayout(2, false));
 
-        Button applySourceBtn = new Button(bar, SWT.PUSH);
-        applySourceBtn.setText("Apply XML Source to Diagram");
-        applySourceBtn.addSelectionListener(new SelectionAdapter() {
+        sourceApplyButton = new Button(bar, SWT.PUSH);
+        sourceApplyButton.setText("Apply XML Source to Diagram");
+        sourceApplyButton.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(SelectionEvent e) {
-                applySourceEdits();
+                boolean recovering = document == null;
+                String error = applySourceEdits();
+                if (error == null && recovering && document != null) {
+                    // The file now opens as a diagram: show it, as the user expects after a successful apply.
+                    Display.getDefault().asyncExec(() -> {
+                        if (getContainer() != null && !getContainer().isDisposed()) {
+                            setActivePage(0);
+                        }
+                    });
+                }
             }
         });
 
@@ -713,20 +1035,19 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         sourceErrorLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         sourceErrorLabel.setText("Source synchronized with diagram.");
 
-        sourceText = new Text(container, SWT.MULTI | SWT.BORDER | SWT.H_SCROLL | SWT.V_SCROLL);
-        sourceText.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+        // A syntax-coloured source view with line numbers. The dark or light palette follows the editor background.
+        sourceView = new XmlSourceViewer(container, darkCanvas());
+        sourceView.getControl().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         refreshSourceTextFromDocument();
+        setSourceEditable(loadProblem == null || loadProblem.repairable());
         // Typing is a change: mark the editor dirty so Save and close cannot silently drop it.
-        sourceText.addModifyListener(new ModifyListener() {
-            @Override
-            public void modifyText(ModifyEvent e) {
-                if (syncingSourceText) {
-                    return;
-                }
-                sourceDirty = true;
-                sourceErrorLabel.setText("Unapplied XML changes. Apply them, or save to apply them.");
-                updateDirty();
+        sourceView.addChangeListener(() -> {
+            if (syncingSourceText) {
+                return;
             }
+            sourceDirty = true;
+            sourceErrorLabel.setText("Unapplied XML changes. Apply them, or save to apply them.");
+            updateDirty();
         });
 
         sourcePageIndex = addPage(container);
@@ -738,10 +1059,13 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
      * is invalid; in that case the diagram and the text are both left as they were.
      */
     private String applySourceEdits() {
-        if (sourceText == null || sourceText.isDisposed()) {
+        if (sourceView == null || sourceView.getControl().isDisposed()) {
             return null;
         }
-        String text = sourceText.getText();
+        String text = sourceView.getText();
+        if (document == null) {
+            return applyRecoveredSource(text);
+        }
         // The command stack listener refreshes the source text after the apply; it must not be skipped, and the
         // text must not be overwritten while the change is still pending.
         sourceDirty = false;
@@ -775,6 +1099,67 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         return null;
     }
 
+    /**
+     * Recovery mode: the edited text becomes the diagram if it parses now. The file is not on disk yet, so the editor
+     * stays dirty until it is saved. On failure the recovery panel shows the new problem and nothing else changes.
+     */
+    private String applyRecoveredSource(String text) {
+        BpmnDocument parsed;
+        try {
+            parsed = BpmnDocument.load(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ex) {
+            String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+            loadProblem = XmlProblem.describe(ex);
+            recoverySourceText = text;
+            sourceDirty = true;
+            sourceErrorLabel.setText("Invalid XML (the file is not shown as a diagram yet): " + message);
+            setSourceEditable(loadProblem.repairable());
+            refreshRecoveryPanel();
+            updateDirty();
+            return message;
+        }
+        this.document = parsed;
+        this.loadProblem = null;
+        this.recoverySourceText = null;
+        this.sourceDirty = false;
+        this.recoveredUnsaved = true;
+        setSourceEditable(true);
+        resolveTargetRuntime();
+        sourceErrorLabel.setText("XML Source valid and shown as a diagram. Save to keep it.");
+        showDiagramOrRecovery();
+        reloadRendererFromDocument();
+        refreshSourceTextFromDocument();
+        runValidation();
+        pushPaletteEntries();
+        refreshDiagramCoverage();
+        updateUndoRedoItems();
+        refreshPropertiesPanel(null);
+        if (outlinePage != null) {
+            outlinePage.refresh(document);
+        }
+        updateDirty();
+        return null;
+    }
+
+    /** Read-only for a file rejected for security reasons: its source may be viewed, but not applied. */
+    private void setSourceEditable(boolean editable) {
+        if (sourceView != null && !sourceView.getControl().isDisposed()) {
+            sourceView.setEditable(editable);
+        }
+        if (sourceApplyButton != null && !sourceApplyButton.isDisposed()) {
+            sourceApplyButton.setEnabled(editable);
+        }
+    }
+
+    /** Lets the status line show no message from this editor once the user has moved to another part. */
+    private void clearStatusMessages() {
+        IStatusLineManager line = statusLine();
+        if (line != null) {
+            line.setErrorMessage(null);
+            line.setMessage(null);
+        }
+    }
+
     @Override
     protected void pageChange(int newPageIndex) {
         // Leaving the XML Source tab applies its pending text. Invalid text must not stay pending while the user
@@ -798,7 +1183,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                     getSite().getShell().getDisplay().asyncExec(() -> {
                         if (getContainer() != null && !getContainer().isDisposed()) {
                             setActivePage(sourcePageIndex);
-                            sourceText.setFocus();
+                            sourceView.setFocus();
                         }
                     });
                     return;
@@ -821,6 +1206,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
         reportStatus("Active profile: " + newRuntime.getName() + " (non-destructive switch)");
         refreshPropertiesPanel(selectedElementId);
+        pushPaletteEntries();
         runValidation();
     }
 
@@ -1008,12 +1394,24 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     private void runValidation() {
+        publishParseProblem();
         if (document == null) {
             return;
         }
         List<ValidationIssue> issues = RuntimeRegistry.getInstance().validateAll(document, activeRuntime);
         publishIssues(issues);
         scheduleJavaReferenceCheck(issues);
+    }
+
+    /** Keeps the Problems marker for a file that does not parse in step with the editor's state. */
+    private void publishParseProblem() {
+        if (getEditorInput() instanceof IFileEditorInput fileInput) {
+            try {
+                BpmnMarkerManager.updateParseProblem(fileInput.getFile(), document == null ? loadProblem : null);
+            } catch (CoreException ignored) {
+                // the marker is advisory; the recovery panel shows the same problem
+            }
+        }
     }
 
     private void publishIssues(List<ValidationIssue> issues) {
@@ -1145,14 +1543,24 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
     private void refreshSourceTextFromDocument() {
         // Unapplied source edits win over the document until they are applied or discarded.
-        if (sourceText == null || sourceText.isDisposed() || document == null || sourceDirty) {
+        if (sourceView == null || sourceView.getControl().isDisposed() || sourceDirty) {
             return;
+        }
+        String xml;
+        try {
+            if (document != null) {
+                xml = document.toXmlString();
+            } else if (recoverySourceText != null) {
+                xml = recoverySourceText;
+            } else {
+                return;
+            }
+        } catch (IOException ignored) {
+            return; // keep last source text
         }
         try {
             syncingSourceText = true;
-            sourceText.setText(document.toXmlString());
-        } catch (IOException ignored) {
-            // keep last source text
+            sourceView.setText(xml);
         } finally {
             syncingSourceText = false;
         }
@@ -1174,7 +1582,12 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
     @Override
     public void doSave(IProgressMonitor monitor) {
-        if (document == null || !applyPendingSourceBeforeSave()) {
+        if (!applyPendingSourceBeforeSave()) {
+            return;
+        }
+        if (document == null) {
+            MessageDialog.openError(getSite().getShell(), "Save Blocked",
+                    "The file does not parse yet, so it cannot be saved. Fix the XML on the XML Source page first.");
             return;
         }
         if (document.isGraphicalReadOnly() && getActivePage() == 0) {
@@ -1214,6 +1627,11 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 if (!applyPendingSourceBeforeSave()) {
                     return;
                 }
+                if (document == null) {
+                    MessageDialog.openError(getSite().getShell(), "Save As Blocked",
+                            "The file does not parse yet, so it cannot be saved. Fix the XML on the XML Source page first.");
+                    return;
+                }
                 try {
                     byte[] bytes = document.toBytes();
                     // Our own write must not be reported back as an external change by the resource listener.
@@ -1251,11 +1669,12 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
 
     /** The document is clean when the history is at the save point and no XML Source text is waiting to be applied. */
     private void updateDirty() {
-        setDirty(sourceDirty || commandStack.getUndoTop() != savePointCommand);
+        setDirty(sourceDirty || recoveredUnsaved || commandStack.getUndoTop() != savePointCommand);
     }
 
     private void recordSavePoint() {
         savePointCommand = commandStack.getUndoTop();
+        recoveredUnsaved = false;
         setDirty(false);
     }
 
@@ -1281,6 +1700,9 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     @Override
     public <T> T getAdapter(Class<T> adapter) {
         if (IContentOutlinePage.class.equals(adapter)) {
+            if (document == null) {
+                return null; // recovery mode: nothing to outline until the file parses
+            }
             if (outlinePage == null) {
                 outlinePage = new BpmnOutlinePage(document, id -> {
                     if (renderer != null) {
@@ -1347,7 +1769,10 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                     runtime.forgetProjectResource(path); // a malformed descriptor contributes nothing
                 }
             }
-            Display.getDefault().asyncExec(() -> refreshPropertiesPanel(selectedElementId));
+            Display.getDefault().asyncExec(() -> {
+                refreshPropertiesPanel(selectedElementId);
+                pushPaletteEntries();
+            });
         });
         job.setSystem(true);
         job.schedule();
@@ -1389,20 +1814,29 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                         "'" + file.getName() + "' has been modified outside BPMN Studio and you have unsaved "
                                 + "changes. Discard them and reload from disk?");
                 if (reload) {
+                    lastDiskBytes = diskBytes;
+                    savePointCommand = null;
+                    sourceDirty = false; // discarding the edits is the point of a reload; the source view follows disk
+                    recoveredUnsaved = false;
+                    commandStack.clear();
+                    setDirty(false);
+                    // A file that no longer parses goes to recovery mode instead of failing the reload.
                     try {
                         this.document = BpmnDocument.load(diskBytes);
-                        lastDiskBytes = diskBytes;
-                        savePointCommand = null;
-                        sourceDirty = false; // discarding the edits is the point of a reload; the source view follows disk
-                        commandStack.clear();
-                        setDirty(false);
-                        reloadRendererFromDocument();
-                        refreshSourceTextFromDocument();
-                        runValidation();
-                        refreshPropertiesPanel(selectedElementId);
+                        this.loadProblem = null;
+                        this.recoverySourceText = null;
                     } catch (Exception ex) {
-                        MessageDialog.openError(getSite().getShell(), "Reload Failed", ex.getMessage());
+                        enterRecovery(diskBytes, ex);
                     }
+                    resolveTargetRuntime();
+                    showDiagramOrRecovery();
+                    setSourceEditable(loadProblem == null || loadProblem.repairable());
+                    reloadRendererFromDocument();
+                    refreshSourceTextFromDocument();
+                    runValidation();
+                    refreshDiagramCoverage();
+                    pushPaletteEntries();
+                    refreshPropertiesPanel(selectedElementId);
                 } else {
                     lastDiskBytes = diskBytes; // the user kept their edits; do not ask again for this content
                 }
@@ -1418,6 +1852,12 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             javaCheckJob.cancel();
         }
         runDisposeStep(() -> ResourcesPlugin.getWorkspace().removeResourceChangeListener(this));
+        if (partPage != null && partListener != null) {
+            runDisposeStep(() -> partPage.removePartListener(partListener));
+        }
+        if (sourceView != null) {
+            runDisposeStep(sourceView::dispose);
+        }
         IPreferenceStore preferences = preferenceStore();
         if (gridPreferenceListener != null && preferences != null) {
             runDisposeStep(() -> preferences.removePropertyChangeListener(gridPreferenceListener));

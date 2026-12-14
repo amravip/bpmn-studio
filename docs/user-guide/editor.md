@@ -37,11 +37,23 @@ At the right of the toolbar, the editor shows:
 
 Exported images use the light colours, even when the canvas is dark.
 
+### Diagram layout info bar
+
+A process that has no diagram layout, or only part of one, cannot be shown with its shapes. Above the canvas, an info bar says so: **This process has no diagram layout.**, or **N elements have no shape in the diagram.** Its **Generate Layout** button adds the missing shapes and edges, the same as the toolbar's layout button. The change is one undo step, and existing shapes are kept. The bar disappears when the layout is complete. Files that are read-only on the canvas do not show the bar.
+
 ## Palette
 
 The palette is on the canvas. It provides the BPMN 2.0 elements you can add: events, tasks, gateways, sequence flows, subprocesses, pools and lanes. Drag an element onto the canvas, or click an element and then a place on the canvas.
 
-Custom tasks, such as the jBPM work items described in [jBPM](jbpm.md), are added from the properties panel rather than the palette.
+### Custom tasks in the palette
+
+Custom tasks of the active runtime appear in the palette, after the standard BPMN tools and separated from them. For jBPM, these are the built-in tasks and the work items of the `.wid` files in the project of the open diagram (see [jBPM](jbpm.md)). Choose a custom task and click or drag on the canvas to place it, as with any other tool. The new task gets the defaults of its entry, for example its work item name, and its name is set to the entry's name. Undo removes the task and its defaults in two steps: first the defaults, then the task.
+
+When the runtime offers more than four custom tasks, the palette shows one **Custom tasks** tool. Click it to pick a task from a list.
+
+The palette updates when a `.wid` file in the project is added, changed or removed.
+
+The properties panel's **Add ...** links for custom tasks place the new task in free space, to the right of the existing shapes, so it never lands on top of one.
 
 ## Properties panel
 
@@ -83,6 +95,12 @@ Edits in the **XML Source** tab are applied to the diagram when you:
 - leave the tab.
 
 If the XML is not valid when you leave the tab, BPMN Studio shows the error and asks you to fix the XML or to discard your XML changes. The diagram is kept as it was. Applying XML source is an undoable step.
+
+### Syntax view
+
+The source is shown with line numbers. Tags, attribute names, attribute values, comments and CDATA sections each have their own colour, in light or dark colours to match the Eclipse theme. Ctrl+Z and Ctrl+Y undo and redo typing in this view. The find command (Ctrl+F) is not available here.
+
+If a file does not open as a diagram, the editor opens its XML source instead; see [Troubleshooting](troubleshooting.md#the-file-does-not-open-as-a-diagram).
 
 ## Preferences
 

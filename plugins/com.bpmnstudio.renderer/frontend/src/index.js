@@ -62,6 +62,7 @@ function createModeler(dark) {
   });
 
   const eventBus = instance.get('eventBus');
+  registerCustomPalette(instance);
 
   // Undo/redo belong to the host's CommandStack (it also holds property edits). Consume the shortcuts before
   // bpmn-js's own keyboard bindings, which would undo only the canvas stack and report the result as a new edit.
@@ -334,6 +335,171 @@ async function currentSvg() {
   return svg;
 }
 
+// ---- Custom task palette group ----------------------------------------------------------------------------------
+// The host sends the runtime's palette entries (built-in and project custom tasks). They are added through a palette
+// provider with a lower priority than bpmn-js's own provider, so they form extra groups after the standard ones.
+// Up to CUSTOM_MENU_THRESHOLD entries get one tool each; more are listed in one "Custom tasks" popup.
+const CUSTOM_GROUP = 'custom-tasks';
+const CUSTOM_MENU_THRESHOLD = 4;
+const CUSTOM_TASK_TYPES = {
+  task: 'bpmn:Task',
+  serviceTask: 'bpmn:ServiceTask',
+  userTask: 'bpmn:UserTask',
+  scriptTask: 'bpmn:ScriptTask',
+  businessRuleTask: 'bpmn:BusinessRuleTask',
+  sendTask: 'bpmn:SendTask',
+  receiveTask: 'bpmn:ReceiveTask',
+  manualTask: 'bpmn:ManualTask'
+};
+let paletteEntries = [];
+// The palette entry whose create tool is running; set after create.start so a plain palette tool clears it.
+let pendingPaletteCreate = null;
+let customMenuElement = null;
+
+function customTaskType(bpmnLocalName) {
+  return CUSTOM_TASK_TYPES[bpmnLocalName] || 'bpmn:Task';
+}
+
+function customPaletteEntries() {
+  if (paletteEntries.length === 0) {
+    return {};
+  }
+  const entries = {
+    'custom-tasks-separator': { group: CUSTOM_GROUP, separator: true }
+  };
+  if (paletteEntries.length <= CUSTOM_MENU_THRESHOLD) {
+    paletteEntries.forEach((entry, index) => {
+      entries['custom-task-' + index] = {
+        group: CUSTOM_GROUP,
+        className: 'bpmn-icon-task',
+        title: entry.label || entry.id,
+        action: {
+          dragstart: (event) => startCustomCreate(event, entry),
+          click: (event) => startCustomCreate(event, entry)
+        }
+      };
+    });
+  } else {
+    entries['custom-tasks-menu'] = {
+      group: CUSTOM_GROUP,
+      className: 'bpmn-icon-task',
+      title: 'Custom tasks (' + paletteEntries.length + ')',
+      action: {
+        click: (event) => openCustomTaskMenu(event)
+      }
+    };
+  }
+  return entries;
+}
+
+function rebuildPalette() {
+  if (!modeler) return;
+  const palette = modeler.get('palette');
+  // diagram-js rebuilds its palette from its providers when one is registered; the provider reads paletteEntries.
+  if (palette && typeof palette._rebuild === 'function') {
+    palette._rebuild();
+  }
+}
+
+function registerCustomPalette(instance) {
+  const eventBus = instance.get('eventBus');
+  const palette = instance.get('palette');
+  palette.registerProvider(500, {
+    getPaletteEntries() {
+      return customPaletteEntries();
+    }
+  });
+  // A tool started from a plain palette entry or a canvas shortcut cancels any pending custom task creation.
+  eventBus.on('create.start', () => {
+    pendingPaletteCreate = null;
+  });
+  eventBus.on('create.cancel', () => {
+    pendingPaletteCreate = null;
+  });
+  eventBus.on('create.end', (event) => {
+    const pending = pendingPaletteCreate;
+    pendingPaletteCreate = null;
+    const created = event.context && event.context.shape;
+    if (!pending || instance !== modeler || !created) return;
+    const modeling = instance.get('modeling');
+    if (pending.label) {
+      modeling.updateProperties(created, { name: pending.label });
+    }
+    announceCreatedTask(created, pending.label, pending.entryId).catch((err) => {
+      notifyHost('error', { message: 'Failed to add custom task: ' + err.message });
+    });
+  });
+}
+
+function startCustomCreate(event, entry) {
+  if (readOnlyMode || !modeler) return;
+  closeCustomTaskMenu();
+  const shape = modeler.get('elementFactory').createShape({ type: customTaskType(entry.bpmnLocalName) });
+  modeler.get('create').start(event, shape);
+  // create.start has fired, so this is set after the clearing listener above.
+  pendingPaletteCreate = { entryId: entry.id, label: entry.label || '' };
+}
+
+function openCustomTaskMenu(event) {
+  closeCustomTaskMenu();
+  const menu = document.createElement('div');
+  menu.className = 'bpmn-studio-palette-menu' + (darkTheme ? ' bpmn-studio-palette-menu-dark' : '');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Custom tasks');
+  paletteEntries.forEach((entry) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'bpmn-studio-palette-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.textContent = entry.label || entry.id;
+    item.title = entry.group ? entry.label + ' (' + entry.group + ')' : entry.label || entry.id;
+    item.addEventListener('click', (itemEvent) => {
+      closeCustomTaskMenu();
+      startCustomCreate(itemEvent, entry);
+    });
+    menu.appendChild(item);
+  });
+  const rect = event.target && event.target.getBoundingClientRect ? event.target.getBoundingClientRect() : null;
+  menu.style.left = (rect ? rect.right + 6 : event.clientX) + 'px';
+  menu.style.top = (rect ? rect.top : event.clientY) + 'px';
+  document.body.appendChild(menu);
+  customMenuElement = menu;
+  const dismiss = (dismissEvent) => {
+    if (dismissEvent.type === 'keydown' && dismissEvent.key !== 'Escape') return;
+    if (dismissEvent.type === 'mousedown' && menu.contains(dismissEvent.target)) return;
+    closeCustomTaskMenu();
+    document.removeEventListener('mousedown', dismiss, true);
+    document.removeEventListener('keydown', dismiss, true);
+  };
+  document.addEventListener('mousedown', dismiss, true);
+  document.addEventListener('keydown', dismiss, true);
+  menu.querySelector('button') && menu.querySelector('button').focus();
+}
+
+function closeCustomTaskMenu() {
+  if (customMenuElement) {
+    customMenuElement.remove();
+    customMenuElement = null;
+  }
+}
+
+/**
+ * Tells the host about a created custom task. The diagram goes first, so the host can find the new element and
+ * apply the entry's defaults (by element id) to the document. A palette entry id is sent when the task came from
+ * the palette; the properties panel path sends none.
+ */
+async function announceCreatedTask(created, label, entryId) {
+  // The host applies runtime defaults by element id, so the new element must reach the Java document first.
+  // Send the diagram now instead of waiting for the debounced diagramChanged, which would arrive too late.
+  if (changeDebounceTimer) {
+    clearTimeout(changeDebounceTimer);
+    changeDebounceTimer = null;
+  }
+  const { xml } = await modeler.saveXML({ format: true });
+  notifyHost('diagramChanged', { xml });
+  notifyHost('customTaskCreated', { id: created.id, name: label || '', entryId: entryId || '' });
+}
+
 window.BpmnStudioHost = {
   async importXml(xml, options) {
     const keepViewport = Boolean(options && options.keepViewport) && hasImported;
@@ -367,7 +533,12 @@ window.BpmnStudioHost = {
       notifyHost('imported', { warnings: result.warnings || [] });
       return JSON.stringify({ ok: true, warnings: (result.warnings || []).length });
     } catch (err) {
-      notifyHost('error', { message: err.message || String(err) });
+      // A process without BPMNDI has nothing to draw. The editor shows an info bar with "Generate Layout" for it,
+      // so that case is not reported as a renderer error.
+      const message = err.message || String(err);
+      if (!/no diagram to display/i.test(message)) {
+        notifyHost('error', { message });
+      }
       return JSON.stringify({ ok: false, error: err.message || String(err) });
     } finally {
       suppressChangeEvents = false;
@@ -421,45 +592,40 @@ window.BpmnStudioHost = {
     }
   },
 
-  async addCustomTask(bpmnLocalName, label) {
+  async addCustomTask(bpmnLocalName, label, x, y) {
     if (readOnlyMode) return null;
     try {
       const elementFactory = modeler.get('elementFactory');
       const modeling = modeler.get('modeling');
       const canvas = modeler.get('canvas');
       const root = canvas.getRootElement();
-      const typeMap = {
-        task: 'bpmn:Task',
-        serviceTask: 'bpmn:ServiceTask',
-        userTask: 'bpmn:UserTask',
-        scriptTask: 'bpmn:ScriptTask',
-        businessRuleTask: 'bpmn:BusinessRuleTask',
-        sendTask: 'bpmn:SendTask',
-        receiveTask: 'bpmn:ReceiveTask',
-        manualTask: 'bpmn:ManualTask'
-      };
-      const bpmnType = typeMap[bpmnLocalName] || 'bpmn:Task';
-      const shape = elementFactory.createShape({ type: bpmnType });
-      const created = modeling.createShape(shape, freeSpotCentre(canvas), root);
+      const shape = elementFactory.createShape({ type: customTaskType(bpmnLocalName) });
+      // The host passes a free spot computed from the document; without one the canvas finds a spot itself.
+      const centre = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : freeSpotCentre(canvas);
+      const created = modeling.createShape(shape, centre, root);
       if (label) {
         modeling.updateProperties(created, { name: label });
       }
       modeler.get('selection').select(created);
       canvas.scrollToElement(created);
-      // The host applies runtime defaults by element id, so the new element must reach the Java document first.
-      // Send the diagram now instead of waiting for the debounced diagramChanged, which would arrive too late.
-      if (changeDebounceTimer) {
-        clearTimeout(changeDebounceTimer);
-        changeDebounceTimer = null;
-      }
-      const { xml } = await modeler.saveXML({ format: true });
-      notifyHost('diagramChanged', { xml });
-      notifyHost('customTaskCreated', { id: created.id, name: label || '' });
+      await announceCreatedTask(created, label, null);
       return created.id;
     } catch (err) {
       notifyHost('error', { message: 'Failed to add custom task: ' + err.message });
       return null;
     }
+  },
+
+  /** Replaces the custom task palette entries: a JSON array of { id, label, bpmnLocalName, group }. */
+  setPaletteEntries(json) {
+    try {
+      const parsed = JSON.parse(json || '[]');
+      paletteEntries = Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      paletteEntries = [];
+      notifyHost('error', { message: 'Custom task palette could not be read: ' + err.message });
+    }
+    rebuildPalette();
   },
 
   zoom(action) {

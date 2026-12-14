@@ -35,6 +35,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     private boolean pendingGridVisible = true;
     /** Markers as JSON, kept so that markers published before the page is ready are applied once it is. */
     private String pendingMarkersJson;
+    /** Custom task palette entries, kept so they are applied again once the page is ready. */
+    private List<IBpmnRenderer.PaletteEntry> paletteEntries = List.of();
     private Consumer<byte[]> pendingPngCallback;
     private Consumer<String> pendingSvgCallback;
 
@@ -98,6 +100,7 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             if (pendingMarkersJson != null) {
                 browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setMarkers(" + pendingMarkersJson + ");");
             }
+            applyPaletteEntries();
             if (listener != null) {
                 listener.onRendererReady();
             }
@@ -122,8 +125,12 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
             handleSvgExported(extractJsonStringField(payload, "svg"));
         } else if ("customTaskCreated".equals(eventType)) {
             String id = extractJsonStringField(payload, "id");
+            String paletteEntryId = extractJsonStringField(payload, "entryId");
+            if (paletteEntryId != null && paletteEntryId.isEmpty()) {
+                paletteEntryId = null;
+            }
             if (id != null && listener != null) {
-                listener.onCustomTaskCreated(id);
+                listener.onCustomTaskCreated(id, paletteEntryId);
             }
         } else if ("undoRequested".equals(eventType)) {
             if (listener != null) {
@@ -271,6 +278,28 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
         if (isUsable()) {
             browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.addCustomTask("
                     + toJsString(bpmnLocalName) + ", " + toJsString(label) + ");");
+        }
+    }
+
+    @Override
+    public void addCustomTask(String bpmnLocalName, String label, int centreX, int centreY) {
+        if (isUsable()) {
+            browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.addCustomTask("
+                    + toJsString(bpmnLocalName) + ", " + toJsString(label) + ", " + centreX + ", " + centreY + ");");
+        }
+    }
+
+    @Override
+    public void setPaletteEntries(List<IBpmnRenderer.PaletteEntry> entries) {
+        paletteEntries = entries == null ? List.of() : List.copyOf(entries);
+        applyPaletteEntries();
+    }
+
+    /** Sends the palette entries as JSON; the page parses them, so labels are never executed as script. */
+    private void applyPaletteEntries() {
+        if (ready && isUsable()) {
+            browser.execute("window.BpmnStudioHost && window.BpmnStudioHost.setPaletteEntries("
+                    + toJsString(RendererPayloads.paletteEntriesJson(paletteEntries)) + ");");
         }
     }
 

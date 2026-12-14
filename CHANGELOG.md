@@ -7,6 +7,34 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- A file that is not well-formed XML opens in recovery mode instead of failing with a blank "Failed to open" tab.
+  The editor shows the parser's message with its line and column, **Show in XML Source** and **Open with Text
+  Editor** buttons, and a Problems marker at the error line. Applying valid XML in the XML Source tab shows the
+  diagram. Files rejected for security reasons (DOCTYPE, size or nesting limits) show the reason and only their
+  source, which is read-only.
+- An info bar above the canvas for a process with no diagram layout, or with part of one, with a **Generate
+  Layout** button (one undoable step).
+- Custom tasks of the active runtime appear in the palette, in their own group. With more than four, one
+  **Custom tasks** tool lists them. The palette follows the project's `.wid` resources.
+- `ITargetRuntime.getPaletteEntries(String resourceScope)`, a default method that returns the palette entries of one
+  project. Existing runtimes need no change.
+- The XML Source tab shows line numbers and colours tags, attribute names and values, comments and CDATA, in light
+  or dark colours.
+
+### Changed
+
+- Custom tasks added from the properties panel are placed to the right of the existing shapes, not at a fixed spot
+  that could overlap them.
+
+### Fixed
+
+- A process without diagram layout no longer shows the red status message "no diagram to display"; the info bar
+  explains it instead.
+- The status line message of the editor (for example "Generated 5 missing BPMNDI elements.") is cleared when the
+  editor is no longer the active part.
+
 ## [1.1.1] - 2026-12-14
 
 ### Added
