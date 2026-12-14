@@ -56,6 +56,8 @@ Reading a `.wid` file never runs it. BPMN Studio parses the file as data only. I
 
 The custom tasks are scoped to the project of the diagram. A diagram offers the work items of its own project's `.wid` files, not those of other projects.
 
+The custom tasks are also in the **palette**, in a group of their own after the standard BPMN tools. Choose one and click or drag on the canvas to place it. The new task gets the work item name and the other defaults of its entry. With more than four custom tasks, the palette shows one **Custom tasks** tool that lists them. See [Custom tasks in the palette](editor.md#custom-tasks-in-the-palette).
+
 BPMN Studio keeps the list of custom tasks up to date while an editor is open:
 
 - A new `.wid` file, or a change to an existing one, is read again.

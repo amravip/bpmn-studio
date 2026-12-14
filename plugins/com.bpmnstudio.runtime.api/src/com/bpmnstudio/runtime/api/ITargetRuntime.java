@@ -152,4 +152,14 @@ public interface ITargetRuntime {
      */
     default void forgetProjectResources(String resourceScope) {
     }
+
+    /**
+     * Palette entries visible to one project, the scoped form of {@link #getPaletteEntries()}. The editor passes its
+     * project scope ({@code "/<projectName>/"}), so only that project's declarative resources contribute entries.
+     * A null or blank scope means unscoped. Runtimes whose palette does not depend on project resources need not
+     * override this.
+     */
+    default List<PaletteEntryDescriptor> getPaletteEntries(String resourceScope) {
+        return getPaletteEntries();
+    }
 }

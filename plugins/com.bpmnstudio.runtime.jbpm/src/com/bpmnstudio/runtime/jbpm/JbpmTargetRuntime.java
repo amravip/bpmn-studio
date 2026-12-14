@@ -251,8 +251,13 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
 
     @Override
     public List<PaletteEntryDescriptor> getPaletteEntries() {
+        return getPaletteEntries(null);
+    }
+
+    @Override
+    public List<PaletteEntryDescriptor> getPaletteEntries(String resourceScope) {
         List<PaletteEntryDescriptor> entries = new ArrayList<>();
-        for (CustomTaskDescriptor ct : getCustomTasks()) {
+        for (CustomTaskDescriptor ct : getCustomTasks(resourceScope)) {
             entries.add(new PaletteEntryDescriptor(
                     "palette." + ct.id(),
                     ct.category(),

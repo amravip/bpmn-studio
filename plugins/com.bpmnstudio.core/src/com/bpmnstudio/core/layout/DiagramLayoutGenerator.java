@@ -23,15 +23,15 @@ import com.bpmnstudio.core.xml.BpmnNamespaces;
  */
 public final class DiagramLayoutGenerator {
 
-    private static final Set<String> EVENT_NODES = Set.of(
+    static final Set<String> EVENT_NODES = Set.of(
             "startEvent", "endEvent", "intermediateCatchEvent", "intermediateThrowEvent", "boundaryEvent"
     );
 
-    private static final Set<String> GATEWAY_NODES = Set.of(
+    static final Set<String> GATEWAY_NODES = Set.of(
             "exclusiveGateway", "parallelGateway", "inclusiveGateway", "eventBasedGateway", "complexGateway"
     );
 
-    private static final Set<String> ACTIVITY_NODES = Set.of(
+    static final Set<String> ACTIVITY_NODES = Set.of(
             "task", "userTask", "serviceTask", "scriptTask", "manualTask",
             "businessRuleTask", "sendTask", "receiveTask", "callActivity",
             "subProcess", "transaction", "adHocSubProcess"

@@ -24,6 +24,15 @@ public interface IBpmnRenderer {
         default void onCustomTaskCreated(String elementId) {
         }
 
+        /**
+         * A custom task was created on the canvas. {@code paletteEntryId} is the id of the palette entry it was
+         * started from, or null when it came from {@link IBpmnRenderer#addCustomTask(String, String, int, int)}.
+         * Defaults to {@link #onCustomTaskCreated(String)} so existing listeners keep working.
+         */
+        default void onCustomTaskCreated(String elementId, String paletteEntryId) {
+            onCustomTaskCreated(elementId);
+        }
+
         /** Ctrl/Cmd+Z inside the canvas; the host undoes its command stack instead of bpmn-js's own. */
         default void onUndoRequested() {
         }
@@ -67,6 +76,26 @@ public interface IBpmnRenderer {
     void redo();
 
     void addCustomTask(String bpmnLocalName, String label);
+
+    /**
+     * Starts a custom task at the given diagram coordinates (the centre of the new shape), so the host can choose a
+     * free spot. Defaults to {@link #addCustomTask(String, String)} for renderers that cannot place shapes.
+     */
+    default void addCustomTask(String bpmnLocalName, String label, int centreX, int centreY) {
+        addCustomTask(bpmnLocalName, label);
+    }
+
+    /** One entry of the custom task palette group (runtime palette entries of the project). */
+    record PaletteEntry(String id, String group, String label, String bpmnLocalName) {
+    }
+
+    /**
+     * Replaces the custom task palette group. Entries are shown after the standard palette tools; choosing one starts
+     * a create tool for its element type, and {@link Listener#onCustomTaskCreated(String, String)} reports the result.
+     * The renderer keeps the list and applies it again after the canvas reloads.
+     */
+    default void setPaletteEntries(List<PaletteEntry> entries) {
+    }
 
     /**
      * Asynchronously exports the diagram as SVG. The renderer produces the file content (bpmn-js saveSVG, without

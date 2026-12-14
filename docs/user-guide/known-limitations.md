@@ -18,6 +18,7 @@ This page lists the current constraints of BPMN Studio for Eclipse, with a worka
 ## Editing and saving
 
 - Changes made in the **XML Source** tab are applied when you save, when you click **Apply XML Source to Diagram**, or when you leave the tab. Invalid XML is not applied. You must fix it or discard it.
+- The **XML Source** view has no find command (Ctrl+F) yet. Use the text editor for searches.
 - The secure XML parser rejects files larger than 25 MiB, and files nested deeper than 128 levels.
 - Only files with the extensions `.bpmn` and `.bpmn2` open in the BPMN Studio editor.
 - The XML preservation rules keep content that the editor does not model. This means that a file written by another tool can keep settings that the BPMN Studio profile does not show in the properties panel. Edit such settings in the **XML Source** tab.
@@ -25,7 +26,7 @@ This page lists the current constraints of BPMN Studio for Eclipse, with a worka
 ## Engine profiles
 
 - Switching the runtime with the **Runtime** combo does not change the XML. Engine-specific values that belong to another profile stay in the file. The quick fix **Convert activiti: extensions to flowable:** (and the reverse) must be applied by hand to move a file between Activiti and Flowable.
-- Custom tasks are added from the **Custom Tasks** section of the properties panel, when the process or the diagram background is selected. They are not part of the palette.
+- Custom tasks are added from the palette, or from the **Custom Tasks** section of the properties panel when the process is selected. The palette lists the custom tasks of the active runtime for the project of the diagram.
 - The Activiti and Flowable profiles support the versions listed in [Activiti and Flowable](activiti-and-flowable.md#supported-versions). Other versions of these engines are not tested.
 
 ## See also
