@@ -176,7 +176,20 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
     }
 
     @Override
+    public void forgetProjectResources(String resourceScope) {
+        if (resourceScope != null && !resourceScope.isBlank()) {
+            discoveredWidTasksByResource.keySet().removeIf(key -> key.startsWith(resourceScope));
+        }
+    }
+
+    @Override
     public List<CustomTaskDescriptor> getCustomTasks() {
+        return getCustomTasks(null);
+    }
+
+    @Override
+    public List<CustomTaskDescriptor> getCustomTasks(String resourceScope) {
+        boolean scoped = resourceScope != null && !resourceScope.isBlank();
         List<CustomTaskDescriptor> all = new ArrayList<>();
         all.add(new CustomTaskDescriptor(
                 "jbpm.builtin.Rest", "REST Service", "jBPM Service Tasks", "task",
@@ -198,8 +211,11 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
                 "Write a log entry via jBPM LogWorkItemHandler"));
         // Same task id in several .wid files is listed once.
         Map<String, CustomTaskDescriptor> widTasksById = new LinkedHashMap<>();
-        for (List<CustomTaskDescriptor> tasks : discoveredWidTasksByResource.values()) {
-            for (CustomTaskDescriptor task : tasks) {
+        for (Map.Entry<String, List<CustomTaskDescriptor>> entry : discoveredWidTasksByResource.entrySet()) {
+            if (scoped && !entry.getKey().startsWith(resourceScope)) {
+                continue;
+            }
+            for (CustomTaskDescriptor task : entry.getValue()) {
                 widTasksById.put(task.id(), task);
             }
         }

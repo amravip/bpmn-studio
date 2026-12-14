@@ -65,7 +65,7 @@ Tests: `tests/com.bpmnstudio.tests`, including `XmlSecurityAndPreservationTest`,
 
 Key classes:
 
-- [`ITargetRuntime`](../../plugins/com.bpmnstudio.runtime.api/src/com/bpmnstudio/runtime/api/ITargetRuntime.java): `getId`, `getName`, `getEngineVersionRange` and `getDescription` are required. The other methods have defaults: `getVendorNamespaces`, `detect`, `getCapabilities`, `getPropertyDescriptors`, `getPropertySections`, `getClassReferences`, `getCustomTasks`, `getPaletteEntries`, `getValidators`, `getQuickFixes` and `onProjectResource`/`forgetProjectResource`.
+- [`ITargetRuntime`](../../plugins/com.bpmnstudio.runtime.api/src/com/bpmnstudio/runtime/api/ITargetRuntime.java): `getId`, `getName`, `getEngineVersionRange` and `getDescription` are required. The other methods have defaults: `getVendorNamespaces`, `detect`, `getCapabilities`, `getPropertyDescriptors`, `getPropertySections`, `getClassReferences`, `getCustomTasks`, `getPaletteEntries`, `getValidators`, `getQuickFixes` and `onProjectResource`/`forgetProjectResource`. Two per-project methods were added for declarative resources: `getCustomTasks(String resourceScope)` returns the built-in tasks plus the tasks of resources whose name starts with the scope (the editor passes `"/<projectName>/"`), and `forgetProjectResources(String resourceScope)` forgets every resource under that scope. Both default to the unscoped behaviour, so runtimes that keep no per-resource state need no change.
 - [`RuntimeRegistry`](../../plugins/com.bpmnstudio.runtime.api/src/com/bpmnstudio/runtime/api/RuntimeRegistry.java): loads runtimes from the extension registry, resolves the active runtime, runs `validateAll`.
 - [`GenericBpmnRuntime`](../../plugins/com.bpmnstudio.runtime.api/src/com/bpmnstudio/runtime/api/GenericBpmnRuntime.java): the fallback profile.
 - Descriptors and results: `RuntimeDetectionResult`, `CapabilityLevel`, `ClassReference`, `CustomTaskDescriptor`, `PaletteEntryDescriptor`, `PropertyDescriptor`, and the `IQuickFix` interface.
@@ -155,7 +155,7 @@ Key classes:
 - [`WidParser`](../../plugins/com.bpmnstudio.runtime.jbpm/src/com/bpmnstudio/runtime/jbpm/WidParser.java): a data-only parser for jBPM `.wid` work item definitions. It never evaluates MVEL, Groovy or Java.
 - [`JbpmValidator`](../../plugins/com.bpmnstudio.runtime.jbpm/src/com/bpmnstudio/runtime/jbpm/JbpmValidator.java): jBPM rules, run by `RuntimeRegistry.validateAll`.
 
-Tests: `WidResourceLifecycleTest` and `RuntimeFrameworkAndProfilesTest` in `tests/com.bpmnstudio.tests`. Engine execution tests are in `tests/com.bpmnstudio.jbpm.integration`.
+Tests: `WidResourceLifecycleTest`, `WidResourceScopeTest` and `RuntimeFrameworkAndProfilesTest` in `tests/com.bpmnstudio.tests`. Engine execution tests are in `tests/com.bpmnstudio.jbpm.integration`.
 
 ---
 
@@ -325,6 +325,7 @@ Key classes in `src/main/java/com/bpmnstudio/cli/`:
 
 - [`BpmnStudioCli`](../../tools/bpmn-studio-cli/src/main/java/com/bpmnstudio/cli/BpmnStudioCli.java): entry point and exit codes.
 - `CliOptions`: options `--runtime`, `--fail-on`, `--format`, `--output`, `--list-runtimes`, `--help`.
+- `RuntimeSelector`: maps a `--runtime` value to one runtime (generic keyword, exact id, or a short name that identifies exactly one runtime).
 - `FileCollector`, `FileValidator`, `ValidationReport`, `ReportWriter` (text, JSON and JUnit XML).
 - `RuntimeCatalog` and `PluginXmlScanner`: discover runtimes from `plugin.xml` files, so the CLI never names engine classes.
 

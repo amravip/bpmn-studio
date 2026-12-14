@@ -30,12 +30,12 @@ available. Use the `ITargetRuntime` method instead.
 | `modelExtension` | `getVendorNamespaces()` for namespaces; `getPropertySections(...)` for the attributes and nested elements you edit |
 | `modelEnablement` | `getCapabilities(String bpmnElementLocalName)` |
 | `paletteContribution` | `getPaletteEntries()` |
-| `customTask` | `getCustomTasks()` |
+| `customTask` | `getCustomTasks()`, or `getCustomTasks(String resourceScope)` to limit the tasks to one project |
 | `propertyProvider` | `getPropertySections(...)` (sections, tables, class fields); `getPropertyDescriptors(...)` for simple attributes |
 | `diagramBehavior` | No equivalent yet |
 | `validator` | `getValidators()` |
 | `quickFix` | `getQuickFixes(ValidationIssue)` |
-| `resourceResolver` | `onProjectResource(String path, String content)` for declarative project files; `getClassReferences(...)` for Java classes named in the diagram |
+| `resourceResolver` | `onProjectResource(String path, String content)` for declarative project files, with `forgetProjectResource(String path)` and `forgetProjectResources(String resourceScope)` to drop them; `getClassReferences(...)` for Java classes named in the diagram |
 | `importExport` | No equivalent yet |
 
 If a reserved point is wired up in a later release, its schema will be documented then, and the

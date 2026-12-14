@@ -54,12 +54,14 @@ A `.wid` file is a jBPM work item definition. BPMN Studio reads the `.wid` files
 
 Reading a `.wid` file never runs it. BPMN Studio parses the file as data only. Its handlers, scripts and classes are not loaded or executed, as required by the security rules of the editor.
 
+The custom tasks are scoped to the project of the diagram. A diagram offers the work items of its own project's `.wid` files, not those of other projects.
+
 BPMN Studio keeps the list of custom tasks up to date while an editor is open:
 
 - A new `.wid` file, or a change to an existing one, is read again.
 - A deleted `.wid` file is removed from the list.
 
-If no BPMN editor is open, a deleted `.wid` file can remain in the list until Eclipse restarts. See [Known limitations](known-limitations.md#custom-tasks-from-wid-files).
+When a diagram is opened, BPMN Studio rebuilds the list for that diagram's project from the `.wid` files that exist at that moment, so a `.wid` file deleted while no editor was open is dropped then.
 
 ## Validation rules
 
@@ -85,4 +87,4 @@ The jBPM profile adds the following rules. Each rule id starts with `jbpm.`.
 - [Activiti and Flowable](activiti-and-flowable.md) describes the other engine profiles.
 - [Validation](validation.md) explains how and when the rules run.
 - [Editor](editor.md) describes the properties panel.
-- [Known limitations](known-limitations.md) lists current constraints, including the `.wid` behaviour.
+- [Known limitations](known-limitations.md) lists current constraints.

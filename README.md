@@ -6,7 +6,7 @@
 
 BPMN Studio is a graphical BPMN 2.0.2 modeler for the Eclipse IDE. It edits standard `.bpmn` and `.bpmn2` files and adds engine-specific support for Activiti, Flowable and jBPM through optional runtime profiles. Service tasks, listeners, forms and timers are wired to your Java code from a properties panel, so the XML does not have to be edited by hand.
 
-**Status:** version 1.1.0 is released and signed, and its test suites pass on Windows, Linux and macOS. See [Production readiness](docs/PRODUCTION-READINESS.md) for what is verified and what is still open.
+**Status:** version 1.1.1 is released and signed, and its test suites pass on Windows, Linux and macOS. See [Production readiness](docs/PRODUCTION-READINESS.md) for what is verified and what is still open.
 
 ![A Flowable service task wired to a Java class, with field injection in the properties panel](docs/marketplace/screenshots/01-flowable-service-task.png)
 
@@ -105,8 +105,8 @@ Each module has its own README. The full reference is in [docs/developer/compone
 `bpmn-studio-cli-<version>.jar` is attached to every [release](https://github.com/amravip/bpmn-studio/releases). It runs the editor's validation without a GUI and needs Java 21 or newer.
 
 ```bash
-java -jar bpmn-studio-cli-1.1.0.jar validate models/
-java -jar bpmn-studio-cli-1.1.0.jar validate --format junit --output bpmn-report.xml models/
+java -jar bpmn-studio-cli-1.1.1.jar validate models/
+java -jar bpmn-studio-cli-1.1.1.jar validate --format junit --output bpmn-report.xml models/
 ```
 
 Options, exit codes and CI examples are in the [CLI guide](docs/user-guide/cli.md).

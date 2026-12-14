@@ -2,17 +2,6 @@
 
 This page lists the current constraints of BPMN Studio for Eclipse, with a workaround where one exists. Items are grouped by area.
 
-## Custom tasks from `.wid` files
-
-BPMN Studio reads `.wid` work item definitions when a BPMN editor opens, and keeps the custom tasks they define in memory for the rest of the Eclipse session. While a BPMN Studio editor is open, adding, changing, moving or deleting a `.wid` file is picked up immediately.
-
-- **A `.wid` file deleted while no BPMN editor is open is not forgotten.** Its custom tasks stay in the **Custom Tasks** section of the properties panel until Eclipse is restarted.
-
-- The custom tasks are not limited to one project. Tasks from `.wid` files of a project that was scanned earlier in the session can appear in the editors of other projects until Eclipse restarts.
-- BPMN Studio scans the project of the diagram that is opened. A `.wid` file in another project is not read until a diagram in that project is opened.
-
-Workaround: restart Eclipse after you delete a `.wid` file while no BPMN editor is open.
-
 ## Validation
 
 - Validation is not part of the Eclipse build. BPMN Studio does not register a project builder. Check many files with **Validate BPMN 2.0 Diagrams** on selected files or folders, or with the [command-line validator](cli.md) in your build.

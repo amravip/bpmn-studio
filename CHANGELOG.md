@@ -7,6 +7,23 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-14
+
+### Added
+
+- `ITargetRuntime.getCustomTasks(String resourceScope)` and `forgetProjectResources(String resourceScope)`
+  default methods, so a runtime can offer the custom tasks of one project only. Existing runtimes need no change.
+
+### Fixed
+
+- Custom tasks from `.wid` files are limited to the project of the open diagram. Tasks of other projects no
+  longer appear in its properties panel.
+- A `.wid` file deleted while no BPMN editor was open is dropped the next time a diagram in its project opens.
+- The New BPMN Diagram wizard picks its initial target runtime in the same order as the editor: project
+  setting, workspace default, last wizard choice, then Generic BPMN.
+- The command-line `--runtime` option accepts short names such as `jbpm`, `flowable` and `activiti`, and
+  is case-insensitive. An unknown or ambiguous name is still a usage error (exit code 2) that lists the choices.
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
@@ -82,7 +99,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - jBPM 7.74.1.Final, Flowable and Activiti runtime profiles, and a sample third-party runtime
   that demonstrates the runtime extension API.
 
-[Unreleased]: https://github.com/amravip/bpmn-studio/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/amravip/bpmn-studio/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/amravip/bpmn-studio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/amravip/bpmn-studio/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/amravip/bpmn-studio/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/amravip/bpmn-studio/releases/tag/v1.0.0

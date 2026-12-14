@@ -6,12 +6,12 @@ This page describes `bpmn-studio-cli`, the headless validator that runs the same
 
 The validator needs Java 21 or newer and does not need Eclipse.
 
-Download `bpmn-studio-cli-<version>.jar` from the assets of a release on the [GitHub Releases page](https://github.com/amravip/bpmn-studio/releases). The current version is 1.1.0, so the file is `bpmn-studio-cli-1.1.0.jar`. Verify the download as described in [Verify a release](installation.md#verify-a-release).
+Download `bpmn-studio-cli-<version>.jar` from the assets of a release on the [GitHub Releases page](https://github.com/amravip/bpmn-studio/releases). The current version is 1.1.1, so the file is `bpmn-studio-cli-1.1.1.jar`. Verify the download as described in [Verify a release](installation.md#verify-a-release).
 
 The jar contains the Generic, Activiti, Flowable and jBPM runtimes. To list them, run:
 
 ```bash
-java -jar bpmn-studio-cli-1.1.0.jar --list-runtimes
+java -jar bpmn-studio-cli-1.1.1.jar --list-runtimes
 ```
 
 The output has one runtime per line, as an identifier, a tab, and a name:
@@ -23,7 +23,7 @@ com.bpmnstudio.runtime.generic	Generic BPMN 2.0
 com.bpmnstudio.runtime.jbpm.7	jBPM 7.74.1.Final
 ```
 
-Use these identifiers with `--runtime`.
+Use these identifiers with `--runtime`. A short name also works, for example `jbpm`, `flowable`, `activiti` or `sample`, as long as it identifies exactly one runtime. Matching is case-insensitive, so `Flowable` and `FLOWABLE` are accepted too. An unknown or ambiguous value exits with code 2 and lists the valid ids and short names.
 
 ## Synopsis
 
@@ -39,7 +39,7 @@ The command is `validate`. It takes one or more files or directories. Each optio
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
-| `--runtime` | A runtime identifier, `auto`, or `generic` | `auto` | The engine profile to use for every file. `auto` detects the profile of each file from its content. `generic` is the same as `com.bpmnstudio.runtime.generic`. |
+| `--runtime` | A runtime identifier, a short name such as `jbpm`, `auto`, or `generic` | `auto` | The engine profile to use for every file. `auto` detects the profile of each file from its content. `generic` is the same as `com.bpmnstudio.runtime.generic`. A short name is the segment that follows `com.bpmnstudio.runtime.` in the identifier, and must match exactly one runtime. |
 | `--fail-on` | `error`, `warning`, `never` | `error` | The lowest severity that makes the run fail. `never` reports the problems but never fails the run. |
 | `--format` | `text`, `json`, `junit` | `text` | The report format. See [Report formats](#report-formats). |
 | `--output` | A file path | Standard output | Writes the report to a file. The standard output then shows only the summary line. |
@@ -121,24 +121,24 @@ The JUnit format writes one `testsuite` named `bpmn-studio-cli`, with one `testc
 Validate a directory and fail on errors:
 
 ```bash
-java -jar bpmn-studio-cli-1.1.0.jar validate models/
+java -jar bpmn-studio-cli-1.1.1.jar validate models/
 ```
 
 Fail on warnings as well, and write a JUnit report for the CI server:
 
 ```bash
-java -jar bpmn-studio-cli-1.1.0.jar validate --fail-on warning --format junit --output bpmn-report.xml models/
+java -jar bpmn-studio-cli-1.1.1.jar validate --fail-on warning --format junit --output bpmn-report.xml models/
 ```
 
 Validate one file against the Activiti profile:
 
 ```bash
-java -jar bpmn-studio-cli-1.1.0.jar validate --runtime com.bpmnstudio.runtime.activiti processes/approval.bpmn
+java -jar bpmn-studio-cli-1.1.1.jar validate --runtime com.bpmnstudio.runtime.activiti processes/approval.bpmn
 ```
 
 ## CI examples
 
-The examples download the release jar, validate the `models` folder, and publish a JUnit report. Replace `1.1.0` with the version you use. Each example expects the files to be in the `models` folder of the repository.
+The examples download the release jar, validate the `models` folder, and publish a JUnit report. Replace `1.1.1` with the version you use. Each example expects the files to be in the `models` folder of the repository.
 
 ### GitHub Actions
 
@@ -161,7 +161,7 @@ jobs:
       - name: Download the BPMN Studio validator
         run: |
           curl -fsSL -o bpmn-studio-cli.jar \
-            https://github.com/amravip/bpmn-studio/releases/download/v1.1.0/bpmn-studio-cli-1.1.0.jar
+            https://github.com/amravip/bpmn-studio/releases/download/v1.1.1/bpmn-studio-cli-1.1.1.jar
 
       - name: Validate BPMN files
         run: java -jar bpmn-studio-cli.jar validate --format junit --output bpmn-report.xml models/
@@ -180,7 +180,7 @@ jobs:
 validate-bpmn:
   image: eclipse-temurin:21-jre
   script:
-    - curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.0/bpmn-studio-cli-1.1.0.jar
+    - curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.1/bpmn-studio-cli-1.1.1.jar
     - java -jar bpmn-studio-cli.jar validate --format junit --output bpmn-report.xml models/
   artifacts:
     when: always
@@ -198,7 +198,7 @@ pipeline {
     stages {
         stage('Validate BPMN') {
             steps {
-                sh 'curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.0/bpmn-studio-cli-1.1.0.jar'
+                sh 'curl -fsSL -o bpmn-studio-cli.jar https://github.com/amravip/bpmn-studio/releases/download/v1.1.1/bpmn-studio-cli-1.1.1.jar'
                 sh 'java -jar bpmn-studio-cli.jar validate --format junit --output bpmn-report.xml models/'
             }
             post {

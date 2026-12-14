@@ -310,7 +310,10 @@ public final class NewBpmnDiagramWizard extends Wizard implements INewWizard {
             runtimeHint.getParent().layout(true, true);
         }
 
-        /** Project setting, then the last choice, then the workspace default, then Generic BPMN. */
+        /**
+         * Same order as the editor's resolution: project setting, then the workspace default (when explicitly set to a
+         * real runtime), then the last wizard choice, then Generic BPMN.
+         */
         private int initialRuntimeIndex() {
             String projectSetting = null;
             IContainer c = container();
@@ -325,25 +328,28 @@ public final class NewBpmnDiagramWizard extends Wizard implements INewWizard {
             String last = settings == null ? null : settings.get(KEY_RUNTIME);
             BpmnUiActivator ui = BpmnUiActivator.getDefault();
             String workspace = ui == null ? null : ui.getPreferenceStore().getString(BpmnUiActivator.PREF_DEFAULT_RUNTIME_ID);
-            for (String id : new String[] {projectSetting, last, workspace, GenericBpmnRuntime.ID}) {
-                int i = indexOf(id);
+            List<String> ids = runtimes.stream().map(ITargetRuntime::getId).toList();
+            return initialRuntimeIndex(projectSetting, workspace, last, ids);
+        }
+
+        /**
+         * Picks the initially selected runtime: project setting, workspace default, last wizard choice, Generic BPMN,
+         * then the first available runtime. A blank or Generic workspace default counts as unset.
+         *
+         * @return index into {@code availableIds}, or -1 when there are none
+         */
+        static int initialRuntimeIndex(String projectSetting, String workspace, String last, List<String> availableIds) {
+            String explicitWorkspace = GenericBpmnRuntime.ID.equals(workspace) ? null : workspace;
+            for (String id : new String[] {projectSetting, explicitWorkspace, last, GenericBpmnRuntime.ID}) {
+                if (id == null || id.isBlank()) {
+                    continue;
+                }
+                int i = availableIds.indexOf(id);
                 if (i >= 0) {
                     return i;
                 }
             }
-            return runtimes.isEmpty() ? -1 : 0;
-        }
-
-        private int indexOf(String id) {
-            if (id == null || id.isBlank()) {
-                return -1;
-            }
-            for (int i = 0; i < runtimes.size(); i++) {
-                if (id.equals(runtimes.get(i).getId())) {
-                    return i;
-                }
-            }
-            return -1;
+            return availableIds.isEmpty() ? -1 : 0;
         }
 
         private BpmnTemplates.TemplateType initialTemplate() {

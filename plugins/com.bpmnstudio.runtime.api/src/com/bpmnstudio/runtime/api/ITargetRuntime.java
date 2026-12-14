@@ -111,4 +111,22 @@ public interface ITargetRuntime {
      */
     default void forgetProjectResource(String fileName) {
     }
+
+    /**
+     * Custom tasks visible to one project. {@code resourceScope} is a prefix of the resource names passed to
+     * {@link #onProjectResource(String, String)} (the editor passes {@code "/<projectName>/"}). A null or blank scope
+     * means unscoped and behaves exactly like {@link #getCustomTasks()}. Implementations that keep per-resource tasks
+     * return the built-in tasks plus only the tasks of resources whose name starts with the scope.
+     */
+    default List<CustomTaskDescriptor> getCustomTasks(String resourceScope) {
+        return getCustomTasks();
+    }
+
+    /**
+     * Forgets every resource previously passed to {@link #onProjectResource(String, String)} whose name starts with
+     * {@code resourceScope}, so a project's resources can be rebuilt from what currently exists in the workspace. A null
+     * or blank scope is a no-op. Runtimes that keep nothing per resource need not override this.
+     */
+    default void forgetProjectResources(String resourceScope) {
+    }
 }

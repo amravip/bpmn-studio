@@ -2,9 +2,11 @@ package com.bpmnstudio.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
 
+import com.bpmnstudio.runtime.api.ITargetRuntime;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -171,6 +174,68 @@ class BpmnStudioCliTest {
         CliTestSupport.Result r = run("validate", "--runtime", "nope", example("order-approval.bpmn").toString());
         assertEquals(2, r.exit());
         assertTrue(r.stderr().contains(JBPM_ID), r.stderr());
+    }
+
+    @Test
+    void shortRuntimeNameResolvesToSameRuntimeAsFullId() throws Exception {
+        String file = example("jbpm-order-approval.bpmn2").toString();
+        CliTestSupport.Result byId = run("validate", "--runtime", JBPM_ID, "--format", "json", file);
+        CliTestSupport.Result byShortName = run("validate", "--runtime", "jbpm", "--format", "json", file);
+        assertEquals(byId.exit(), byShortName.exit(), byShortName.stderr());
+        assertEquals(JBPM_ID, new ObjectMapper().readTree(byShortName.stdout()).get("files").get(0).get("runtime").asText());
+    }
+
+    @Test
+    void shortRuntimeNameIsCaseInsensitive() throws Exception {
+        CliTestSupport.Result r = run("validate", "--runtime", "Flowable", "--format", "json",
+                example("order-approval.bpmn").toString());
+        assertFalse(r.exit() == 2, r.stderr());
+        assertEquals("com.bpmnstudio.runtime.flowable",
+                new ObjectMapper().readTree(r.stdout()).get("files").get(0).get("runtime").asText());
+    }
+
+    @Test
+    void genericKeywordIsCaseInsensitive() throws Exception {
+        CliTestSupport.Result r = run("validate", "--runtime", "GENERIC", "--format", "json",
+                example("order-approval.bpmn").toString());
+        assertEquals(0, r.exit(), r.stderr());
+        assertEquals("com.bpmnstudio.runtime.generic",
+                new ObjectMapper().readTree(r.stdout()).get("files").get(0).get("runtime").asText());
+    }
+
+    @Test
+    void unknownShortNameExitsTwoAndListsChoices() {
+        CliTestSupport.Result r = run("validate", "--runtime", "camunda", example("order-approval.bpmn").toString());
+        assertEquals(2, r.exit());
+        assertTrue(r.stderr().contains("unknown runtime 'camunda'"), r.stderr());
+        assertTrue(r.stderr().contains("Short names"), r.stderr());
+        assertTrue(r.stderr().contains("flowable"), r.stderr());
+    }
+
+    @Test
+    void shortNameMatchingSeveralRuntimesIsAmbiguous() throws Exception {
+        ITargetRuntime one = syntheticRuntime("com.bpmnstudio.runtime.acme.one", "Acme One");
+        ITargetRuntime two = syntheticRuntime("com.bpmnstudio.runtime.acme.two", "Acme Two");
+        List<ITargetRuntime> runtimes = List.of(one, two);
+
+        UsageException e = assertThrows(UsageException.class, () -> RuntimeSelector.select("acme", runtimes));
+        assertTrue(e.getMessage().contains("ambiguous runtime 'acme'"), e.getMessage());
+        assertTrue(e.getMessage().contains("com.bpmnstudio.runtime.acme.one"), e.getMessage());
+        assertTrue(e.getMessage().contains("com.bpmnstudio.runtime.acme.two"), e.getMessage());
+        assertEquals("com.bpmnstudio.runtime.acme.two", RuntimeSelector.select("TWO", runtimes).getId());
+        assertEquals(one.getId(), RuntimeSelector.select("com.bpmnstudio.runtime.acme.one", runtimes).getId());
+    }
+
+    private static ITargetRuntime syntheticRuntime(String id, String name) {
+        return (ITargetRuntime) Proxy.newProxyInstance(ITargetRuntime.class.getClassLoader(),
+                new Class<?>[] {ITargetRuntime.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getId" -> id;
+                    case "getName" -> name;
+                    case "toString" -> id;
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> null;
+                });
     }
 
     @Test

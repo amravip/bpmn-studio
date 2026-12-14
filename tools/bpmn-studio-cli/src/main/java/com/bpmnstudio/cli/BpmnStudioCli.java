@@ -6,12 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.bpmnstudio.cli.ValidationReport.FileResult;
 import com.bpmnstudio.cli.ValidationReport.Summary;
-import com.bpmnstudio.runtime.api.GenericBpmnRuntime;
 import com.bpmnstudio.runtime.api.ITargetRuntime;
 import com.bpmnstudio.runtime.api.RuntimeRegistry;
 
@@ -32,7 +29,9 @@ public final class BpmnStudioCli {
                    java -jar bpmn-studio-cli.jar --list-runtimes
 
             Options:
-              --runtime <id|auto|generic>       runtime profile (default: auto, detected per file)
+              --runtime <id|short|auto|generic> runtime profile (default: auto, detected per file).
+                                                accepts a full id, a short name such as jbpm,
+                                                flowable, activiti or sample, or generic (case-insensitive)
               --fail-on <error|warning|never>   lowest severity that fails the run (default: error)
               --format <text|json|junit>        report format (default: text)
               --output <file>                   write the report to a file instead of stdout
@@ -104,17 +103,9 @@ public final class BpmnStudioCli {
     /** Returns the explicitly requested runtime, or null for per-file auto detection. */
     private static ITargetRuntime resolveFixedRuntime(RuntimeRegistry registry, String requested)
             throws UsageException {
-        if (requested.equals(CliOptions.AUTO_RUNTIME)) {
+        if (requested.strip().equalsIgnoreCase(CliOptions.AUTO_RUNTIME)) {
             return null;
         }
-        String id = requested.equals("generic") ? GenericBpmnRuntime.ID : requested;
-        return registry.findById(id).orElseThrow(() -> new UsageException(
-                "unknown runtime '" + requested + "'. Valid ids: " + validIds(registry)));
-    }
-
-    private static String validIds(RuntimeRegistry registry) {
-        return Stream.concat(registry.getAllRuntimes().stream().map(ITargetRuntime::getId), Stream.of("auto"))
-                .sorted()
-                .collect(Collectors.joining(", "));
+        return RuntimeSelector.select(requested, List.copyOf(registry.getAllRuntimes()));
     }
 }

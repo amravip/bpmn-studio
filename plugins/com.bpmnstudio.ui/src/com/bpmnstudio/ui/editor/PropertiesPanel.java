@@ -173,6 +173,8 @@ final class PropertiesPanel {
     private final List<Runnable> syncers = new ArrayList<>();
     /** Title of the section whose fields are being bound, or {@code null}. */
     private String currentSectionTitle;
+    /** Project resource prefix (for example {@code "/MyProject/"}) limiting custom tasks, or {@code null} for none. */
+    private String resourceScope;
 
     PropertiesPanel(Composite parent, ResourceManager images, Host host) {
         this.host = host;
@@ -193,6 +195,15 @@ final class PropertiesPanel {
         form.setText(TOP_LEVEL_TITLE);
     }
 
+    /**
+     * Limits the custom tasks offered for the edited element to one project's declarative resources.
+     *
+     * @param scope resource prefix such as {@code "/MyProject/"}, or {@code null} when the input is not a workspace file
+     */
+    void setResourceScope(String scope) {
+        this.resourceScope = scope;
+    }
+
     boolean isDisposed() {
         return scrolled.isDisposed();
     }
@@ -209,7 +220,7 @@ final class PropertiesPanel {
     void show(BpmnDocument doc, ITargetRuntime runtime, String elementId) {
         this.document = doc;
         this.runtime = runtime;
-        Model next = Model.of(doc, runtime, elementId);
+        Model next = Model.of(doc, runtime, elementId, resourceScope);
         if (next == null) {
             showEmpty();
             model = null;
@@ -243,7 +254,7 @@ final class PropertiesPanel {
                          List<CustomTaskDescriptor> customTasks, List<PropertyField> fields, List<String> labels,
                          String signature, Element target) {
 
-        static Model of(BpmnDocument doc, ITargetRuntime runtime, String elementId) {
+        static Model of(BpmnDocument doc, ITargetRuntime runtime, String elementId, String resourceScope) {
             Element target = elementId != null ? doc.findElementById(elementId) : defaultTarget(doc);
             if (target == null) {
                 return null;
@@ -265,7 +276,7 @@ final class PropertiesPanel {
                     .filter(pd -> pd.appliesTo(localName) && !"name".equals(pd.localAttributeName()))
                     .filter(pd -> !isPlainAttribute(pd) || !coreAttributes.contains(pd.localAttributeName()))
                     .toList();
-            List<CustomTaskDescriptor> customTasks = runtime.getCustomTasks();
+            List<CustomTaskDescriptor> customTasks = runtime.getCustomTasks(resourceScope);
             List<PropertyField> fields = new ArrayList<>();
             List<String> labels = new ArrayList<>(GENERAL_LABELS);
             for (PropertySection section : sections) {

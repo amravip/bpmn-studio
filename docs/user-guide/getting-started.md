@@ -78,7 +78,7 @@ If a file override or a project setting names a profile that is not installed, B
 
 Switching the profile with the **Runtime** combo does not rewrite the BPMN XML. Engine-specific values that do not belong to the new profile stay in the file until you change them.
 
-The wizard picks the initial **Target runtime** in this order: the project setting, the runtime you chose last in the wizard, the workspace default, and then Generic BPMN 2.0.
+The wizard picks the initial **Target runtime** in the same order as the editor: the project setting, then the workspace default (when you have set one in the preferences to a specific engine), then the runtime you chose last in the wizard, and then Generic BPMN 2.0.
 
 ## See also
 

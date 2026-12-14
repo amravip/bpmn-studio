@@ -214,6 +214,17 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
     }
 
     /**
+     * Resource prefix of the edited file's project, for example {@code "/MyProject/"}, matching the names passed to
+     * {@link ITargetRuntime#onProjectResource(String, String)}; {@code null} when the input is not a workspace file.
+     */
+    private String resourceScope() {
+        if (getEditorInput() instanceof IFileEditorInput fileInput) {
+            return "/" + fileInput.getFile().getProject().getName() + "/";
+        }
+        return null;
+    }
+
+    /**
      * Scans declarative project resources (such as {@code .wid} work item definitions) off the UI thread
      * and passes plain text content to the active runtime without executing code (FR-09, NFR-02, NFR-08).
      */
@@ -222,11 +233,14 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             return;
         }
         IContainer project = fileInput.getFile().getProject();
+        String scope = resourceScope();
         ITargetRuntime targetRuntime = activeRuntime;
         Job scanJob = new Job("Discovering BPMN runtime resources") {
             @Override
             protected IStatus run(IProgressMonitor monitor) {
                 try {
+                    // Rebuild this project's set from what exists now, so a .wid deleted while no editor was open is dropped.
+                    targetRuntime.forgetProjectResources(scope);
                     scanDeclarativeFiles(project, targetRuntime, monitor);
                     Display.getDefault().asyncExec(() -> refreshPropertiesPanel(selectedElementId));
                 } catch (CoreException ignored) {
@@ -430,6 +444,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         }
 
         propertiesPanel = new PropertiesPanel(sash, images, propertyHost);
+        propertiesPanel.setResourceScope(resourceScope());
         sash.setWeights(66, 34);
         refreshPropertiesPanel(null);
 
