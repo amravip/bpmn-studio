@@ -19,6 +19,12 @@ let hasImported = false;
 let gridVisible = true;
 let darkTheme = false;
 let themeChain = Promise.resolve();
+// Custom task palette entries sent by the host (see setPaletteEntries). They must be initialised before the first
+// createModeler() call below: registering the palette provider reads them at once.
+let paletteEntries = [];
+// The palette entry whose create tool is running; set after create.start so a plain palette tool clears it.
+let pendingPaletteCreate = null;
+let customMenuElement = null;
 
 // bpmn-js reads these colours once, when a Modeler is constructed, so a theme change creates a new Modeler
 // (see switchTheme). Explicit per-element colours (bioc / color:* attributes) still take precedence.
@@ -351,13 +357,32 @@ const CUSTOM_TASK_TYPES = {
   receiveTask: 'bpmn:ReceiveTask',
   manualTask: 'bpmn:ManualTask'
 };
-let paletteEntries = [];
-// The palette entry whose create tool is running; set after create.start so a plain palette tool clears it.
-let pendingPaletteCreate = null;
-let customMenuElement = null;
+// The palette state (paletteEntries, pendingPaletteCreate, customMenuElement) is declared with the other state at the
+// top of this file: createModeler() runs the palette provider before this point of the module is reached.
 
 function customTaskType(bpmnLocalName) {
   return CUSTOM_TASK_TYPES[bpmnLocalName] || 'bpmn:Task';
+}
+
+// Up to two initials from the label: "Notify Slack channel" -> "NS", "Log" -> "LO". Letters and digits only.
+function customTaskInitials(label) {
+  const words = String(label || '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (words.length === 0) {
+    return '?';
+  }
+  const initials = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0];
+  return initials.toUpperCase();
+}
+
+// An SVG data URL: a rounded task rectangle with the initials. The label comes from a project file, so only the
+// letters and digits of customTaskInitials reach the SVG; an <img> never runs script in any case.
+function customTaskGlyph(label) {
+  const stroke = darkTheme ? '#d4d4d4' : '#22242a';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30">'
+    + '<rect x="2" y="5" width="26" height="20" rx="4" fill="none" stroke="' + stroke + '" stroke-width="1.6"/>'
+    + '<text x="15" y="19.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="10" '
+    + 'font-weight="600" fill="' + stroke + '">' + customTaskInitials(label) + '</text></svg>';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 
 function customPaletteEntries() {
@@ -371,7 +396,9 @@ function customPaletteEntries() {
     paletteEntries.forEach((entry, index) => {
       entries['custom-task-' + index] = {
         group: CUSTOM_GROUP,
-        className: 'bpmn-icon-task',
+        className: 'bpmn-studio-custom-tool',
+        // A task glyph with the entry's initials, so tools from the same .wid file can be told apart at a glance.
+        imageUrl: customTaskGlyph(entry.label || entry.id),
         title: entry.label || entry.id,
         action: {
           dragstart: (event) => startCustomCreate(event, entry),

@@ -1,0 +1,922 @@
+# Field reference: Generic BPMN 2.0
+
+> This page is generated from the help text in the source code by `FieldReferenceDocTest`. Do not edit it by hand. Change the help text or the field definition in the source, then regenerate it: see [Regenerating the pages](README.md#regenerating-the-pages).
+
+Every field that BPMN Studio shows for this runtime, grouped by BPMN element type. Each entry gives the kind of the field and its help text. The same help text is shown as a hover tooltip on the field label and in the field help popup (Ctrl+F1). See the [field reference index](README.md) for how expression fields work.
+
+## Contents
+
+- [Process](#process)
+- [Start event (none)](#start-event-none)
+- [Start event (timer)](#start-event-timer)
+- [Start event (message)](#start-event-message)
+- [Start event (signal)](#start-event-signal)
+- [Start event (conditional)](#start-event-conditional)
+- [Intermediate catch event (timer)](#intermediate-catch-event-timer)
+- [Intermediate catch event (message)](#intermediate-catch-event-message)
+- [Intermediate catch event (signal)](#intermediate-catch-event-signal)
+- [Intermediate catch event (conditional)](#intermediate-catch-event-conditional)
+- [Intermediate catch event (link)](#intermediate-catch-event-link)
+- [Intermediate throw event (link)](#intermediate-throw-event-link)
+- [Intermediate throw event (signal)](#intermediate-throw-event-signal)
+- [Intermediate throw event (message)](#intermediate-throw-event-message)
+- [Intermediate throw event (escalation)](#intermediate-throw-event-escalation)
+- [Intermediate throw event (none)](#intermediate-throw-event-none)
+- [End event (terminate)](#end-event-terminate)
+- [End event (error)](#end-event-error)
+- [End event (message)](#end-event-message)
+- [End event (signal)](#end-event-signal)
+- [End event (escalation)](#end-event-escalation)
+- [End event (cancel)](#end-event-cancel)
+- [End event (compensation)](#end-event-compensation)
+- [End event (none)](#end-event-none)
+- [Exclusive gateway](#exclusive-gateway)
+- [Inclusive gateway](#inclusive-gateway)
+- [Parallel gateway](#parallel-gateway)
+- [Event-based gateway](#event-based-gateway)
+- [Complex gateway](#complex-gateway)
+- [Service task](#service-task)
+- [Script task](#script-task)
+- [Send task](#send-task)
+- [Receive task](#receive-task)
+- [User task](#user-task)
+- [Manual task](#manual-task)
+- [Business rule task](#business-rule-task)
+- [Call activity](#call-activity)
+- [Task](#task)
+- [Subprocess](#subprocess)
+- [Event sub-process](#event-sub-process)
+- [Start event (error, in event sub-process)](#start-event-error-in-event-sub-process)
+- [Boundary event (timer)](#boundary-event-timer)
+- [Boundary event (error)](#boundary-event-error)
+- [Boundary event (message)](#boundary-event-message)
+- [Boundary event (signal)](#boundary-event-signal)
+- [Sequence flow](#sequence-flow)
+
+## Process
+
+### Process
+
+#### Executable
+
+**Kind:** Checkbox.
+
+Whether an engine should run this process (written as isExecutable). The XSD has no default, so the value is always written. Engines skip processes that are not executable.
+
+#### Process type
+
+**Kind:** Choice. Allowed values: `None`, `Public`, `Private`.
+
+Public processes take part in a collaboration with other participants, private processes are internal. None leaves the attribute unset. Example: `Private`.
+
+#### Closed
+
+**Kind:** Checkbox.
+
+A closed process does not communicate with other processes, so it has no message flows. Written as isClosed; the default is off.
+
+### Messages
+
+#### Name
+
+**Kind:** Text.
+
+Display name of this message, shown in lists and in the properties of the events that use it. Example: `Order rejected`.
+
+#### Remove
+
+**Kind:** Button.
+
+Removes the item. It is disabled while an element refers to it; its tooltip then names the elements that refer to it.
+
+#### Add message
+
+**Kind:** Button.
+
+Create a new global message.
+
+### Signals
+
+#### Name
+
+**Kind:** Text.
+
+Display name of this signal, shown in lists and in the properties of the events that use it. Example: `Order rejected`.
+
+#### Remove
+
+**Kind:** Button.
+
+Removes the item. It is disabled while an element refers to it; its tooltip then names the elements that refer to it.
+
+#### Add signal
+
+**Kind:** Button.
+
+Create a new global signal.
+
+### Errors
+
+#### Name
+
+**Kind:** Text.
+
+Display name of this error, shown in lists and in the properties of the events that use it. Example: `Order rejected`.
+
+#### Error code
+
+**Kind:** Text.
+
+Code that a throwing event sends and that a catching event matches. Use a short, stable code without spaces. Example: `ORDER_REJECTED`.
+
+#### Remove
+
+**Kind:** Button.
+
+Removes the item. It is disabled while an element refers to it; its tooltip then names the elements that refer to it.
+
+#### Add error
+
+**Kind:** Button.
+
+Create a new global error.
+
+### Escalations
+
+#### Name
+
+**Kind:** Text.
+
+Display name of this escalation, shown in lists and in the properties of the events that use it. Example: `Order rejected`.
+
+#### Escalation code
+
+**Kind:** Text.
+
+Code that a throwing event sends and that a catching event matches. Use a short, stable code without spaces. Example: `ORDER_REJECTED`.
+
+#### Remove
+
+**Kind:** Button.
+
+Removes the item. It is disabled while an element refers to it; its tooltip then names the elements that refer to it.
+
+#### Add escalation
+
+**Kind:** Button.
+
+Create a new global escalation.
+
+## Start event (none)
+
+This element type has no fields beyond the common fields.
+
+## Start event (timer)
+
+### Timer event
+
+#### Type
+
+**Kind:** Choice. Allowed values: `timeDate` (Date), `timeDuration` (Duration), `timeCycle` (Cycle).
+
+How the timer fires: Date (one fixed point in time), Duration (once, after a delay) or Cycle (repeats). Switching the type replaces the timer value. Example: Duration for a reminder two days after a task starts.
+
+#### Expression
+
+**Kind:** Expression.
+
+The timer value for the chosen type: an ISO-8601 timestamp for Date, an ISO-8601 duration for Duration, and an ISO-8601 repeating interval or a cron expression for Cycle. An expression is also accepted. Example: `PT5M` (duration), `2027-01-15T09:00:00` (date), `R3/PT10H` (cycle) or `${dueDate}` (expression).
+
+## Start event (message)
+
+### Message event
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this event sends or waits for. Pick one of the messages defined in the Messages section of this document. Example: `Msg_OrderShipped`.
+
+## Start event (signal)
+
+### Signal event
+
+#### Signal
+
+**Kind:** Reference to an existing `signal` element, or a new one created from this field.
+
+Signal that this event throws or catches. Pick one of the signals defined in the Signals section. Example: `Sig_PriceChanged`.
+
+## Start event (conditional)
+
+### Conditional event
+
+#### Condition
+
+**Kind:** Expression (multi-line).
+
+Condition that starts this conditional event: the event fires when the expression becomes true. Use a boolean expression over the process variables. Example: `${order.total > 1000}`.
+
+#### Condition language
+
+**Kind:** Text.
+
+Language of the condition expression, written as the language attribute. Blank uses the engine default (JUEL for Activiti and Flowable, MVEL for jBPM). Ctrl+Space lists the languages the active engine offers. Example: `groovy`.
+
+## Intermediate catch event (timer)
+
+### Timer event
+
+#### Type
+
+**Kind:** Choice. Allowed values: `timeDate` (Date), `timeDuration` (Duration), `timeCycle` (Cycle).
+
+How the timer fires: Date (one fixed point in time), Duration (once, after a delay) or Cycle (repeats). Switching the type replaces the timer value. Example: Duration for a reminder two days after a task starts.
+
+#### Expression
+
+**Kind:** Expression.
+
+The timer value for the chosen type: an ISO-8601 timestamp for Date, an ISO-8601 duration for Duration, and an ISO-8601 repeating interval or a cron expression for Cycle. An expression is also accepted. Example: `PT5M` (duration), `2027-01-15T09:00:00` (date), `R3/PT10H` (cycle) or `${dueDate}` (expression).
+
+## Intermediate catch event (message)
+
+### Message event
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this event sends or waits for. Pick one of the messages defined in the Messages section of this document. Example: `Msg_OrderShipped`.
+
+## Intermediate catch event (signal)
+
+### Signal event
+
+#### Signal
+
+**Kind:** Reference to an existing `signal` element, or a new one created from this field.
+
+Signal that this event throws or catches. Pick one of the signals defined in the Signals section. Example: `Sig_PriceChanged`.
+
+## Intermediate catch event (conditional)
+
+### Conditional event
+
+#### Condition
+
+**Kind:** Expression (multi-line).
+
+Condition that starts this conditional event: the event fires when the expression becomes true. Use a boolean expression over the process variables. Example: `${order.total > 1000}`.
+
+#### Condition language
+
+**Kind:** Text.
+
+Language of the condition expression, written as the language attribute. Blank uses the engine default (JUEL for Activiti and Flowable, MVEL for jBPM). Ctrl+Space lists the languages the active engine offers. Example: `groovy`.
+
+## Intermediate catch event (link)
+
+### Link event
+
+#### Link name
+
+**Kind:** Text.
+
+Name shared by a link throw event and its link catch event. A pair of link events connects two places of the same process without a sequence flow. Example: `ToPayment`.
+
+## Intermediate throw event (link)
+
+### Link event
+
+#### Link name
+
+**Kind:** Text.
+
+Name shared by a link throw event and its link catch event. A pair of link events connects two places of the same process without a sequence flow. Example: `ToPayment`.
+
+## Intermediate throw event (signal)
+
+### Signal event
+
+#### Signal
+
+**Kind:** Reference to an existing `signal` element, or a new one created from this field.
+
+Signal that this event throws or catches. Pick one of the signals defined in the Signals section. Example: `Sig_PriceChanged`.
+
+## Intermediate throw event (message)
+
+### Message event
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this event sends or waits for. Pick one of the messages defined in the Messages section of this document. Example: `Msg_OrderShipped`.
+
+## Intermediate throw event (escalation)
+
+### Escalation event
+
+#### Escalation
+
+**Kind:** Reference to an existing `escalation` element, or a new one created from this field.
+
+Escalation that this event throws or catches. Escalation codes are edited in the global Escalations section. Example: `Esc_SlaBreached`.
+
+## Intermediate throw event (none)
+
+This element type has no fields beyond the common fields.
+
+## End event (terminate)
+
+This element type has no fields beyond the common fields.
+
+## End event (error)
+
+### Error event
+
+#### Error
+
+**Kind:** Reference to an existing `error` element, or a new one created from this field.
+
+Error that this event throws or catches. Error codes are edited in the global Errors section. Example: `Err_OrderRejected`.
+
+## End event (message)
+
+### Message event
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this event sends or waits for. Pick one of the messages defined in the Messages section of this document. Example: `Msg_OrderShipped`.
+
+## End event (signal)
+
+### Signal event
+
+#### Signal
+
+**Kind:** Reference to an existing `signal` element, or a new one created from this field.
+
+Signal that this event throws or catches. Pick one of the signals defined in the Signals section. Example: `Sig_PriceChanged`.
+
+## End event (escalation)
+
+### Escalation event
+
+#### Escalation
+
+**Kind:** Reference to an existing `escalation` element, or a new one created from this field.
+
+Escalation that this event throws or catches. Escalation codes are edited in the global Escalations section. Example: `Esc_SlaBreached`.
+
+## End event (cancel)
+
+This element type has no fields beyond the common fields.
+
+## End event (compensation)
+
+This element type has no fields beyond the common fields.
+
+## End event (none)
+
+This element type has no fields beyond the common fields.
+
+## Exclusive gateway
+
+### Gateway
+
+#### Gateway direction
+
+**Kind:** Choice. Allowed values: `Unspecified`, `Converging`, `Diverging`, `Mixed`.
+
+Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run the process.
+
+#### Default flow
+
+**Kind:** Choice. One of the flows that leave this gateway, or (none).
+
+Outgoing flow that is taken when no other condition is true. Choose one of the flows that leave this gateway, or (none) to have no default. Set a default when a token may match no condition.
+
+### Branches
+
+#### Flow condition
+
+**Kind:** Expression (multi-line), one per outgoing flow.
+
+The condition of an outgoing flow of this gateway. The field is labelled with the target of the flow, and the name of the flow is shown with it when the flow has one. The gateway takes the first flow whose condition is true. Give every flow a condition except the default flow. Example: `${amount > 1000}`.
+
+## Inclusive gateway
+
+### Gateway
+
+#### Gateway direction
+
+**Kind:** Choice. Allowed values: `Unspecified`, `Converging`, `Diverging`, `Mixed`.
+
+Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run the process.
+
+#### Default flow
+
+**Kind:** Choice. One of the flows that leave this gateway, or (none).
+
+Outgoing flow that is taken when no other condition is true. Choose one of the flows that leave this gateway, or (none) to have no default. Set a default when a token may match no condition.
+
+## Parallel gateway
+
+### Gateway
+
+#### Gateway direction
+
+**Kind:** Choice. Allowed values: `Unspecified`, `Converging`, `Diverging`, `Mixed`.
+
+Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run the process.
+
+## Event-based gateway
+
+### Gateway
+
+#### Gateway direction
+
+**Kind:** Choice. Allowed values: `Unspecified`, `Converging`, `Diverging`, `Mixed`.
+
+Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run the process.
+
+#### Instantiate
+
+**Kind:** Checkbox.
+
+When ticked, the event based gateway can start a new process instance: the first event that arrives creates the instance. Use it only at the start of a process. Written as instantiate; the default is off.
+
+#### Event gateway type
+
+**Kind:** Choice. Allowed values: `Exclusive`, `Parallel`.
+
+Exclusive (default): the first event that occurs selects the path and the other events are discarded. Parallel: the gateway waits for all of its events, like a join.
+
+## Complex gateway
+
+### Gateway
+
+#### Gateway direction
+
+**Kind:** Choice. Allowed values: `Unspecified`, `Converging`, `Diverging`, `Mixed`.
+
+Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run the process.
+
+#### Default flow
+
+**Kind:** Choice. One of the flows that leave this gateway, or (none).
+
+Outgoing flow that is taken when no other condition is true. Choose one of the flows that leave this gateway, or (none) to have no default. Set a default when a token may match no condition.
+
+#### Activation condition
+
+**Kind:** Expression (multi-line).
+
+Expression evaluated when tokens arrive on the incoming flows. The gateway passes tokens on while it is true. Example: `${approvals >= 2}`.
+
+## Service task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Task
+
+#### Implementation (BPMN)
+
+**Kind:** Text.
+
+Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
+
+## Script task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Script
+
+#### Script format
+
+**Kind:** Text.
+
+Language of the script body, for example `groovy` or `javascript`. The engine needs a matching script engine on its classpath. Example: `groovy`.
+
+#### Script
+
+**Kind:** Multi-line text.
+
+The code that the task runs, written in the script format above. Long scripts are stored in CDATA, so characters such as < need no escaping. Example: `execution.setVariable("total", 42);`.
+
+## Send task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Task
+
+#### Implementation (BPMN)
+
+**Kind:** Text.
+
+Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this send or receive task uses. Pick one of the messages defined in the Messages section. Example: `Msg_OrderShipped`.
+
+## Receive task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Task
+
+#### Implementation (BPMN)
+
+**Kind:** Text.
+
+Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this send or receive task uses. Pick one of the messages defined in the Messages section. Example: `Msg_OrderShipped`.
+
+#### Instantiate
+
+**Kind:** Checkbox.
+
+When ticked, the receive task can start a new process instance when its message arrives. Use it only for the first task of a process. Written as instantiate; the default is off.
+
+## User task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+#### Loop cardinality
+
+**Kind:** Expression.
+
+Number of instances when there is no collection: a whole number or an expression that yields one. Example: `3` or `${numberOfItems}`.
+
+#### Completion condition
+
+**Kind:** Expression.
+
+Expression checked after each instance completes. When it is true the remaining instances are cancelled, for example when one approval is enough. Example: `${approved == true}`.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+## Manual task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+## Business rule task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Task
+
+#### Implementation (BPMN)
+
+**Kind:** Text.
+
+Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
+
+## Call activity
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Call activity
+
+#### Called element
+
+**Kind:** Reference to an existing `process` element.
+
+Process that this call activity starts, by id. The list shows the processes of this document. Example: `Process_Payment`.
+
+## Task
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+#### Loop condition
+
+**Kind:** Expression.
+
+Expression checked for each iteration of a standard loop. The loop repeats while it is true. Test before decides whether it is checked before the first run. Example: `${counter < 3}`.
+
+#### Test before
+
+**Kind:** Checkbox.
+
+When ticked, the loop condition is checked before the first iteration (the activity may run zero times). When cleared, the activity runs once before the first check. Written as testBefore; the default is off.
+
+#### Loop maximum
+
+**Kind:** Text.
+
+Upper limit on the iterations of a standard loop, as a whole number. Use it as a safety stop even when the loop condition should end the loop. Example: `10`.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+## Subprocess
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+## Event sub-process
+
+### Loop
+
+#### Loop type
+
+**Kind:** Choice. Allowed values: `none` (None), `standard` (Standard loop), `parallel` (Parallel multi-instance), `sequential` (Sequential multi-instance).
+
+None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or sequential multi-instance: runs once per item of a collection or per cardinality, all at once or one after another. Example: Sequential for items that must be handled in order.
+
+### Activity
+
+#### For compensation
+
+**Kind:** Checkbox.
+
+When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+## Start event (error, in event sub-process)
+
+### Error event
+
+#### Error
+
+**Kind:** Reference to an existing `error` element, or a new one created from this field.
+
+Error that this event throws or catches. Error codes are edited in the global Errors section. Example: `Err_OrderRejected`. With no error selected, this event catches every error.
+
+### Start event
+
+#### Is interrupting
+
+**Kind:** Checkbox.
+
+When the event fires, the enclosing scope is cancelled (default). Clear it for a non-interrupting event subprocess, which runs alongside the main flow. Written as isInterrupting.
+
+## Boundary event (timer)
+
+### Timer event
+
+#### Type
+
+**Kind:** Choice. Allowed values: `timeDate` (Date), `timeDuration` (Duration), `timeCycle` (Cycle).
+
+How the timer fires: Date (one fixed point in time), Duration (once, after a delay) or Cycle (repeats). Switching the type replaces the timer value. Example: Duration for a reminder two days after a task starts.
+
+#### Expression
+
+**Kind:** Expression.
+
+The timer value for the chosen type: an ISO-8601 timestamp for Date, an ISO-8601 duration for Duration, and an ISO-8601 repeating interval or a cron expression for Cycle. An expression is also accepted. Example: `PT5M` (duration), `2027-01-15T09:00:00` (date), `R3/PT10H` (cycle) or `${dueDate}` (expression).
+
+### Boundary event
+
+#### Interrupting
+
+**Kind:** Checkbox.
+
+When the event fires, the attached activity is cancelled (default). Clear it for a non-interrupting event, which starts a parallel path and leaves the activity running. Written as cancelActivity.
+
+#### Attached to
+
+**Kind:** Text.
+
+The activity this boundary event is attached to. Place the event on the activity in the diagram to change it. Example: `Review order (Task_1)`.
+
+## Boundary event (error)
+
+### Error event
+
+#### Error
+
+**Kind:** Reference to an existing `error` element, or a new one created from this field.
+
+Error that this event throws or catches. Error codes are edited in the global Errors section. Example: `Err_OrderRejected`. With no error selected, this event catches every error.
+
+### Boundary event
+
+#### Interrupting
+
+**Kind:** Checkbox.
+
+When the event fires, the attached activity is cancelled (default). Clear it for a non-interrupting event, which starts a parallel path and leaves the activity running. Written as cancelActivity.
+
+#### Attached to
+
+**Kind:** Text.
+
+The activity this boundary event is attached to. Place the event on the activity in the diagram to change it. Example: `Review order (Task_1)`.
+
+## Boundary event (message)
+
+### Message event
+
+#### Message
+
+**Kind:** Reference to an existing `message` element, or a new one created from this field.
+
+Message that this event sends or waits for. Pick one of the messages defined in the Messages section of this document. Example: `Msg_OrderShipped`.
+
+### Boundary event
+
+#### Interrupting
+
+**Kind:** Checkbox.
+
+When the event fires, the attached activity is cancelled (default). Clear it for a non-interrupting event, which starts a parallel path and leaves the activity running. Written as cancelActivity.
+
+#### Attached to
+
+**Kind:** Text.
+
+The activity this boundary event is attached to. Place the event on the activity in the diagram to change it. Example: `Review order (Task_1)`.
+
+## Boundary event (signal)
+
+### Signal event
+
+#### Signal
+
+**Kind:** Reference to an existing `signal` element, or a new one created from this field.
+
+Signal that this event throws or catches. Pick one of the signals defined in the Signals section. Example: `Sig_PriceChanged`.
+
+### Boundary event
+
+#### Interrupting
+
+**Kind:** Checkbox.
+
+When the event fires, the attached activity is cancelled (default). Clear it for a non-interrupting event, which starts a parallel path and leaves the activity running. Written as cancelActivity.
+
+#### Attached to
+
+**Kind:** Text.
+
+The activity this boundary event is attached to. Place the event on the activity in the diagram to change it. Example: `Review order (Task_1)`.
+
+## Sequence flow
+
+### Sequence flow
+
+#### Condition
+
+**Kind:** Expression (multi-line).
+
+Condition that must be true for a token to take this flow. Use a boolean expression over the process variables; leave it blank for an unconditional flow. Example: `${amount > 1000}`.
+
+#### Condition language
+
+**Kind:** Text.
+
+Language of the condition expression, written as the language attribute. Blank uses the engine default (JUEL for Activiti and Flowable, MVEL for jBPM). Ctrl+Space lists the languages the active engine offers. Example: `groovy`.
+
+#### Is default flow
+
+**Kind:** Checkbox.
+
+The source exclusiveGateway takes this flow when no condition matches.

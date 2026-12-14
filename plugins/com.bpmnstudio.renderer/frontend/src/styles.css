@@ -221,3 +221,17 @@ html, body {
   outline-color: #60a5fa;
   background: #3a3f4b;
 }
+
+/* Custom task tools: an SVG glyph with the task's initials (see customTaskGlyph in index.js), sized like the
+   bpmn-font icons of the standard tools. */
+.djs-palette .entry.bpmn-studio-custom-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.djs-palette .entry.bpmn-studio-custom-tool img {
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+}

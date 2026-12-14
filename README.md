@@ -117,6 +117,7 @@ Options, exit codes and CI examples are in the [CLI guide](docs/user-guide/cli.m
 |---|---|
 | [User guide](docs/user-guide/README.md) | Installing, the editor, Activiti/Flowable, jBPM, validation, CLI, troubleshooting |
 | [Production readiness](docs/PRODUCTION-READINESS.md) | What is verified for the current release, how, and what is still open |
+| [Field reference](docs/user-guide/fields/README.md) | Every property field of each engine profile, with its kind and help text |
 | [Known limitations](docs/user-guide/known-limitations.md) | Current constraints and their workarounds |
 | [Developer guide](docs/developer/README.md) | Architecture, component reference, building, extending, releasing |
 | [Runtime extensions](docs/RUNTIME-EXTENSIONS.md) | Writing your own engine profile |

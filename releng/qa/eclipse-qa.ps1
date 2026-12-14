@@ -12,6 +12,8 @@
   $env:BPMN_QA_ECLIPSE = 'D:\eclipse-qa'
   .\releng\qa\eclipse-qa.ps1 -Action install -Eclipse D:\eclipse-qa
   .\releng\qa\eclipse-qa.ps1 -Action launch  -Eclipse D:\eclipse-qa -Workspace D:\qa-ws
+  .\releng\qa\eclipse-qa.ps1 -Action launch  -Eclipse D:\eclipse-qa -Workspace D:\qa-ws -DebugPort 9333
+                                             # canvas DevTools on http://127.0.0.1:9333/json
   .\releng\qa\eclipse-qa.ps1 -Action shot    -Out shots\properties.png
   .\releng\qa\eclipse-qa.ps1 -Action click   -X 703 -Y 512 [-Double]
   .\releng\qa\eclipse-qa.ps1 -Action type    -X 1470 -Y 280 -Text 'New name' -Enter
@@ -32,7 +34,8 @@ param(
     [string]$Text,
     [switch]$Enter,
     [string]$Keys,
-    [switch]$Force
+    [switch]$Force,
+    [int]$DebugPort = 0
 )
 $ErrorActionPreference = 'Stop'
 
@@ -97,6 +100,28 @@ public static class QaWin {
         return found;
     }
 
+    /**
+     * The workbench window of the process: the visible top-level window whose title ends with "Eclipse IDE" (or,
+     * failing that, the largest titled one). Process.MainWindowHandle can name a tooltip or popup shell instead.
+     */
+    public static IntPtr FindWorkbench(uint pid) {
+        IntPtr best = IntPtr.Zero; long bestArea = -1;
+        EnumWindows((h, l) => {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p != pid || !IsWindowVisible(h)) return true;
+            var t = new System.Text.StringBuilder(512);
+            GetText(h, 0x000D, (IntPtr)512, t); // WM_GETTEXT
+            string title = t.ToString();
+            if (title.Length == 0) return true;
+            if (title.EndsWith("Eclipse IDE")) { best = h; return false; }
+            RECT r; GetWindowRect(h, out r);
+            long area = (long)(r.R - r.L) * (r.B - r.T);
+            if (area > bestArea) { bestArea = area; best = h; }
+            return true;
+        }, IntPtr.Zero);
+        return best;
+    }
+
     /** Deepest visible child window under a screen point. */
     public static IntPtr Deepest(IntPtr top, int sx, int sy) {
         IntPtr cur = top;
@@ -122,7 +147,9 @@ function Get-QaProcess {
 }
 
 function Get-QaWindow {
-    $h = (Get-QaProcess).MainWindowHandle
+    $p = Get-QaProcess
+    $h = [QaWin]::FindWorkbench([uint32]$p.Id)
+    if ($h -eq [IntPtr]::Zero) { $h = $p.MainWindowHandle }
     # Maximize without activating (SW_SHOWMAXIMIZED would activate; 3 is fine when not foreground-locked,
     # so only change the state when needed).
     if (-not [QaWin]::IsZoomed($h)) { [void][QaWin]::ShowWindow($h, 3) ; Start-Sleep -Milliseconds 500 }
@@ -170,6 +197,12 @@ switch ($Action) {
     }
     'launch' {
         $launchArgs = @('-data', $Workspace, '-nosplash', '-clean') + $Open
+        if ($DebugPort -gt 0) {
+            # WebView2 (the canvas) listens for the Chrome DevTools protocol on 127.0.0.1 only. List the pages at
+            # http://127.0.0.1:<port>/json; uncaught script errors show up there that the IDE never reports.
+            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort " +
+                "--remote-allow-origins=http://127.0.0.1:$DebugPort"
+        }
         Start-Process -FilePath (Join-Path $Eclipse 'eclipse.exe') -ArgumentList $launchArgs
     }
     'shot' {

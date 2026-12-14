@@ -35,5 +35,8 @@ $env:BPMN_QA_ECLIPSE = 'D:\eclipse-qa'     # lets shot/click/keys find the right
   captures the bpmn-js canvas (Edge WebView2), which SWT's own `GC` capture cannot see.
   Coordinates are pixels in the image `shot` saves. Only `keys` brings the window to the front.
 - `launch` starts a new instance; close the running one first, or the workspace is locked.
+- `launch -DebugPort 9333` opens the canvas to the Chrome DevTools protocol on 127.0.0.1.
+  `http://127.0.0.1:9333/json` lists the pages; attach to "BPMN Studio Canvas" to see
+  uncaught script errors. A canvas that stays empty with no message is usually one.
 - Screenshots for a PR: light and dark theme (**Window > Preferences > General >
   Appearance**), 100% and 200% display scaling.

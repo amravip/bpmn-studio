@@ -70,9 +70,9 @@ Single-line text fields commit when you leave the field or press **Enter**. Mult
 
 Fields that refer to a Java class offer **Browse...** and, where the class does not exist, a link that creates it. These actions need a Java project in the workspace, and the Java development tools. Reference fields, such as the called element of a call activity, offer **Browse...** and **New...**.
 
-Every field and every table column has help. An information icon (an "i") sits after each field label, and the table's label has one too. Click the icon, or put the focus in the field and press **Ctrl+F1**, to open a help popup. The popup shows the field name in bold, what the field does, and examples in a monospace font. Press **Esc** to close it and return the focus to the field. The same text is also shown as a tooltip when you hover over the label or a table column header.
+Every field and every table column has help. To read it, hover over the field label or the table column header: the help text appears as a tooltip. For more detail, put the focus in the field and press **Ctrl+F1** to open a help popup. The popup shows the field name in bold, what the field does, and examples in a monospace font. Press **Esc** to close it and return the focus to the field. The [field reference](fields/README.md) lists every field of each engine profile, with its kind and its help text.
 
-Fields that take an expression have a `${}` marker and an **Edit...** button. Click **Edit...**, or press **Ctrl+Space** in the field, to open the expression editor. The editor is resizable, and it remembers its size. It highlights the expression, lists the variables that are available at this element grouped by where they come from (for example Process, Data objects, Form properties, Results, Multi-instance, or Engine), and offers snippets under **Snippets...**. Double-click a variable to insert it. **OK** applies the expression as one undo step. **Ctrl+Space** in an expression field offers the same variables.
+Fields that take an expression have a `${}` marker and an **Edit...** button. Click **Edit...**, or press **Ctrl+Space** in the field, to open the expression editor. The editor is resizable, and it remembers its size. Its **Expression** box has a message line that shows the field's live feedback: an error or a warning when the expression is not valid, or an explanation of what it means. Its **Variables** list shows the variables that are available at this element, grouped by where they come from (for example Process, Data objects, Form properties, Results, Multi-instance, or Engine). Type in the **Filter variables** box to narrow the list. Double-click a variable, or select it and choose **Insert**, to insert it at the caret. Snippets for common expression patterns are under **Snippets...**. **OK** applies the expression as one undo step. **Ctrl+Space** in an expression field offers the same variables. The expression field also checks the text while you type, so a problem shows before you leave the field.
 
 ## Outline view
 
@@ -104,7 +104,20 @@ If the XML is not valid when you leave the tab, BPMN Studio shows the error and 
 
 The source is shown with line numbers. Tags, attribute names, attribute values, comments and CDATA sections each have their own colour, in light or dark colours to match the Eclipse theme. Ctrl+Z and Ctrl+Y undo and redo typing in this view. The find command (Ctrl+F) is not available here.
 
-If a file does not open as a diagram, the editor opens its XML source instead; see [Troubleshooting](troubleshooting.md#the-file-does-not-open-as-a-diagram).
+The error line of a file that is not well-formed XML is marked in the source, and the status line above the source names the problem. See [Recovery mode](#recovery-mode).
+
+## Recovery mode
+
+A file that is not well-formed XML, or that cannot be read as a BPMN diagram, does not open on the canvas. Instead of an empty editor, BPMN Studio opens the file in recovery mode:
+
+- The page says **This BPMN file could not be opened as a diagram.** and shows the parser's message with its line and column, for example `At line 12, column 5: ...`.
+- A **Problems** marker is added at the error line, so the problem also appears in the **Problems** view.
+- **Show in XML Source** opens the **XML Source** tab, moves the caret to the error, and marks the line.
+- **Open with Text Editor** opens the file in the standard Eclipse text editor.
+
+To repair a file that can be repaired, fix the XML on the **XML Source** tab and click **Apply XML Source to Diagram**. When the XML is valid, the file is shown as a diagram. The file on disk does not change until you save it. Until then, the recovery page stays in place of the canvas.
+
+A file that is rejected for security reasons, for example one with a DOCTYPE declaration or one above the size or nesting limits, is also not shown as a diagram. The page says so, and its XML can still be viewed on the **XML Source** tab, which is read-only. See [Zero-loss saving](#zero-loss-saving) and [Troubleshooting](troubleshooting.md#the-file-does-not-open-as-a-diagram).
 
 ## Preferences
 
@@ -136,5 +149,7 @@ Some files contain only BPMN choreography or conversation definitions and no pro
 ## See also
 
 - [Getting started](getting-started.md) shows how to create and save a diagram.
-- [Validation](validation.md) describes the problems shown in the editor and in the **Problems** view.
+- [Validation](validation.md) describes the problems shown in the editor and in the **Problems** view, the canvas markers and the quick fixes.
+- [Field reference](fields/README.md) lists every property field of each engine profile, with its help text.
+- [Getting started](getting-started.md#choose-the-engine-profile) explains how the engine profile of a file is chosen, and where to change it.
 - [Activiti and Flowable](activiti-and-flowable.md) and [jBPM](jbpm.md) describe the properties each engine profile provides.

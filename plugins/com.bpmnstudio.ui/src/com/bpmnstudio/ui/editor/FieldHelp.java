@@ -3,21 +3,15 @@ package com.bpmnstudio.ui.editor;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.jface.fieldassist.FieldDecorationRegistry;
 import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.accessibility.AccessibleAdapter;
-import org.eclipse.swt.accessibility.AccessibleEvent;
 import org.eclipse.swt.custom.StyleRange;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.KeyAdapter;
 import org.eclipse.swt.events.KeyEvent;
-import org.eclipse.swt.events.MouseAdapter;
-import org.eclipse.swt.events.MouseEvent;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
-import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.FillLayout;
@@ -30,7 +24,7 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
 
 /**
- * Field help: the info icon after a field label, the Ctrl+F1 key, and the popup that shows a field's help text.
+ * Field help: Ctrl+F1 on a field opens a popup with its help text (the same text is the hover tooltip of its label).
  *
  * <p>The help text is the {@code tooltip} of the field. Text between backticks is shown in the text font, so an
  * example such as {@code `${initiator}`} stands out. The popup is a borderless tool shell anchored below its control.
@@ -48,44 +42,6 @@ final class FieldHelp {
     private static Control returnFocus;
 
     private FieldHelp() {
-    }
-
-    /** The info image of the platform's field decorations: a small, crisp "i" that follows the theme. */
-    static Image infoImage() {
-        return FieldDecorationRegistry.getDefault()
-                .getFieldDecoration(FieldDecorationRegistry.DEC_INFORMATION).getImage();
-    }
-
-    /** Width reserved after a label for the info icon, including the gap. */
-    static int iconSpace() {
-        return infoImage().getBounds().width + 6;
-    }
-
-    /**
-     * An info icon for the field. A click opens the help popup. The icon has the field's help as its hover tooltip and
-     * an accessible name ("Help for Due date").
-     */
-    static Label icon(Composite parent, String fieldName, String help) {
-        Label icon = new Label(parent, SWT.NONE);
-        icon.setImage(infoImage());
-        icon.setToolTipText(text(help));
-        icon.setCursor(parent.getDisplay().getSystemCursor(SWT.CURSOR_HAND));
-        icon.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-        icon.getAccessible().addAccessibleListener(new AccessibleAdapter() {
-            @Override
-            public void getName(AccessibleEvent e) {
-                e.result = "Help for " + fieldName;
-            }
-        });
-        icon.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseDown(MouseEvent e) {
-                if (e.button == 1) {
-                    open(icon, null, fieldName, help);
-                }
-            }
-        });
-        return icon;
     }
 
     /** Ctrl+F1 on the control opens the help popup of its field. */

@@ -626,7 +626,7 @@ final class PropertiesPanel {
             for (String text : labels) {
                 width = Math.max(width, gc.textExtent(text).x);
             }
-            return width + FieldHelp.iconSpace();
+            return width;
         } finally {
             gc.dispose();
         }
@@ -797,7 +797,6 @@ final class PropertiesPanel {
         Button check = toolkit.createButton(cell, f.label(), SWT.CHECK);
         check.setToolTipText(f.tooltip());
         check.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-        FieldHelp.icon(cell, f.label(), f.tooltip());
         FieldHelp.attach(check, f.label(), f.tooltip());
         check.setEnabled(editable);
         check.setSelection(Boolean.TRUE.equals(f.value().get()));
@@ -1035,7 +1034,6 @@ final class PropertiesPanel {
         Hyperlink link = toolkit.createHyperlink(cell, f.label(), SWT.NONE);
         link.setToolTipText(f.tooltip());
         link.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-        FieldHelp.icon(cell, f.label(), f.tooltip());
         link.addHyperlinkListener(new HyperlinkAdapter() {
             @Override
             public void linkActivated(HyperlinkEvent e) {
@@ -1641,7 +1639,7 @@ final class PropertiesPanel {
         return combo;
     }
 
-    /** A field label in the label column, followed by its info icon. The cell is {@code labelWidth} wide. */
+    /** A field label in the label column; the cell is {@code labelWidth} wide. */
     private void addLabel(Composite parent, String text, String tooltip, int labelWidth, int verticalAlign) {
         Composite cell = labelCell(parent, text, tooltip);
         GridData cellData = new GridData(SWT.LEFT, verticalAlign, false, false);
@@ -1649,13 +1647,13 @@ final class PropertiesPanel {
         cell.setLayoutData(cellData);
     }
 
-    /** A label with its info icon across both columns of the panel, for tables and other wide fields. */
+    /** A label across both columns of the panel, for tables and other wide fields. */
     private void addSpanningLabel(Composite parent, String text, String tooltip) {
         Composite cell = labelCell(parent, text, tooltip);
         cell.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
     }
 
-    /** Label and info icon in a two-column row. The caller sets the layout data of the returned cell. */
+    /** A field label in a two-column row. The caller sets the layout data of the returned cell. */
     private Composite labelCell(Composite parent, String text, String tooltip) {
         Composite cell = toolkit.createComposite(parent);
         GridLayout cellLayout = new GridLayout(2, false);
@@ -1666,7 +1664,6 @@ final class PropertiesPanel {
         Label label = toolkit.createLabel(cell, text);
         label.setToolTipText(tooltip);
         label.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-        FieldHelp.icon(cell, text, tooltip);
         return cell;
     }
 

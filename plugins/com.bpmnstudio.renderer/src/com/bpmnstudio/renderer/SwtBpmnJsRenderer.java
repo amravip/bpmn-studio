@@ -12,6 +12,7 @@ import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.BrowserFunction;
 import org.eclipse.swt.browser.LocationEvent;
 import org.eclipse.swt.browser.LocationListener;
+import org.eclipse.swt.browser.ProgressListener;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Label;
@@ -27,6 +28,8 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
     private Browser browser;
     private BrowserFunction bridgeFunction;
     private Listener listener;
+    /** How long after the page has loaded its script must report "ready" before the canvas counts as failed. */
+    private static final int READY_TIMEOUT_MS = 8000;
     private boolean ready;
     private String pendingXml;
     private boolean pendingReadOnly;
@@ -75,6 +78,15 @@ public final class SwtBpmnJsRenderer implements IBpmnRenderer {
                 }
             };
 
+            // A script error in the page leaves an empty canvas that never sends "ready". Say so, instead of
+            // showing a blank diagram without any explanation.
+            browser.addProgressListener(ProgressListener.completedAdapter(event -> browser.getDisplay().timerExec(
+                    READY_TIMEOUT_MS, () -> {
+                        if (!ready && browser != null && !browser.isDisposed()) {
+                            reportRendererError("The diagram canvas did not start, so the diagram is not shown. "
+                                    + "The file is unchanged; use the XML Source tab to view or edit it.");
+                        }
+                    })));
             browser.setUrl(assetDir.resolve("index.html").toUri().toString());
         } catch (Throwable t) {
             Label fallback = new Label(parent, SWT.WRAP);

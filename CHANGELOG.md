@@ -9,8 +9,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Added
 
-- Information icon after every property field label and table column. Click it, or press Ctrl+F1, to open a
-  help popup with the field name, its help text and monospace examples. The same text is shown as a tooltip.
+- Field help on every property field label and table column: the help text is shown as a hover tooltip, and
+  Ctrl+F1 opens a help popup with the field name, its help text and monospace examples.
+- Field reference in the user guide (`docs/user-guide/fields/`): one page per engine profile (Generic, jBPM,
+  Flowable, Activiti) that lists every property field by element type, with its kind, its table columns and its
+  help text. The pages are generated from the help text in the source by `FieldReferenceDocTest`, which fails
+  when a committed page is out of date.
 - Expression editing: fields that take an expression show a `${}` marker and an "Edit..." button (Ctrl+Space).
   The resizable expression editor highlights the expression, lists the variables available at the element
   grouped by source, offers snippets, and applies the result as one undoable command.

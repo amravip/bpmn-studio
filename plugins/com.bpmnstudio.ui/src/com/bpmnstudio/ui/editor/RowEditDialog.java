@@ -222,7 +222,6 @@ final class RowEditDialog extends TitleAreaDialog {
         name.setText(column.header());
         name.setToolTipText(column.tooltip());
         name.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
-        FieldHelp.icon(header, column.header(), column.tooltip());
 
         String current = initial.get(column.key());
         // A new row starts on the first option of a choice that has no empty value (e.g. event "start",

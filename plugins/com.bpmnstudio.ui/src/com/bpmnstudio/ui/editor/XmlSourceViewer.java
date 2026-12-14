@@ -61,9 +61,13 @@ final class XmlSourceViewer {
     private final Palette palette;
     private final SourceViewer viewer;
 
-    /** Syntax colours for one theme. */
-    private record Palette(Color tagName, Color attributeName, Color attributeValue, Color comment, Color cdata) {
+    /** Syntax colours for one theme, and the background of a line with an XML error. */
+    private record Palette(Color tagName, Color attributeName, Color attributeValue, Color comment, Color cdata,
+            Color problemLine) {
     }
+
+    /** The 0-based line shown with the error background, or -1. Any edit clears it: the error may be fixed. */
+    private int problemLine = -1;
 
     XmlSourceViewer(Composite parent, boolean dark) {
         this.palette = createPalette(dark);
@@ -106,17 +110,39 @@ final class XmlSourceViewer {
                 }
             }
         });
+        // After the widget has the new text: the marked line may have moved or been fixed, so the mark goes.
+        viewer.getTextWidget().addModifyListener(e -> clearProblemLine());
+    }
+
+    /** Gives a 1-based line the error background, until the next change of the text. */
+    void markProblemLine(int line) {
+        clearProblemLine();
+        StyledText text = viewer.getTextWidget();
+        int index = line - 1;
+        if (index >= 0 && index < text.getLineCount()) {
+            text.setLineBackground(index, 1, palette.problemLine());
+            problemLine = index;
+        }
+    }
+
+    private void clearProblemLine() {
+        StyledText text = viewer.getTextWidget();
+        // StyledText moves line backgrounds with inserted or deleted lines, so clear every line, not just the index.
+        if (problemLine >= 0 && !text.isDisposed()) {
+            text.setLineBackground(0, text.getLineCount(), null);
+        }
+        problemLine = -1;
     }
 
     private Palette createPalette(boolean dark) {
         if (dark) {
             return new Palette(
                     color(0x56, 0x9c, 0xd6), color(0x9c, 0xdc, 0xfe), color(0xce, 0x91, 0x78),
-                    color(0x6a, 0x99, 0x55), color(0xb5, 0xce, 0xa8));
+                    color(0x6a, 0x99, 0x55), color(0xb5, 0xce, 0xa8), color(0x5a, 0x1e, 0x1e));
         }
         return new Palette(
                 color(0x80, 0x00, 0x00), color(0x7f, 0x00, 0x7f), color(0x2a, 0x00, 0xff),
-                color(0x3f, 0x7f, 0x5f), color(0x00, 0x5a, 0x2b));
+                color(0x3f, 0x7f, 0x5f), color(0x00, 0x5a, 0x2b), color(0xfd, 0xe2, 0xe2));
     }
 
     private Color color(int red, int green, int blue) {

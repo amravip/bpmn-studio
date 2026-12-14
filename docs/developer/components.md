@@ -341,7 +341,7 @@ Tests: `BpmnStudioCliTest` (unit tests) and `BpmnStudioCliIT`, which runs the sh
 |---|---|
 | Path | [`tests/com.bpmnstudio.tests`](../../tests/com.bpmnstudio.tests) |
 | Packaging | `eclipse-test-plugin`, run by `tycho-surefire` with `useUIHarness=false` |
-| Purpose | All OSGi unit, integration, security and performance tests. |
+| Purpose | All OSGi unit, integration, security and performance tests. `FieldReferenceDocTest` generates the field reference pages in `docs/user-guide/fields/` from the help text and fails when they are out of date (`-Dbpmnstudio.updateFieldDocs=true` regenerates them). |
 | Requires | `com.bpmnstudio.core`, `com.bpmnstudio.runtime.api`, `com.bpmnstudio.renderer`, `com.bpmnstudio.runtime.jbpm`, `com.bpmnstudio.runtime.flowable`, `com.bpmnstudio.runtime.activitifamily`, `com.bpmnstudio.runtime.activiti`, `com.bpmnstudio.runtime.sample` (all 1.1.0). The surefire configuration adds the jBPM, Flowable, Activiti and sample bundles to the test runtime. |
 
 Test classes in `src/com/bpmnstudio/tests/`: `XmlSecurityAndPreservationTest`, `MinimalDiffSaveTest`, `SnapshotCommandTest`, `PropertyEditingTest`, `ActivitiFamilyWiringTest`, `TimerExpressionsTest`, `ConditionRulesTest`, `GatewayBranchesTest`, `CommandAndValidationTest`, `ValidationScalingTest`, `RendererOfflineAndPerformanceTest`, `RuntimeFrameworkAndProfilesTest` and `WidResourceLifecycleTest`.

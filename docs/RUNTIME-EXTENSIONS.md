@@ -22,8 +22,9 @@ one registered is kept and the other is ignored with a warning.
 ## Help text and expressions
 
 Every field your runtime declares needs help. The help is the field's `tooltip` (or the descriptor's
-description). It is shown by the info icon and by Ctrl+F1, so write it for someone who has not read the
-engine manual:
+description). It is shown as the hover tooltip of the field label and by Ctrl+F1, so write it for someone who has
+not read the engine manual. The generated field reference (`docs/user-guide/fields/`) covers the built-in
+profiles only, not third-party runtimes:
 
 - At least 40 characters. `PropertyFieldHelpTest` checks every field of every registered runtime.
 - Say what the field does and, where it matters, what happens when it is blank.

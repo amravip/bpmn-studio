@@ -625,6 +625,24 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                 : "BPMN Studio does not edit this file as a diagram because it was rejected for security reasons. "
                         + "Its XML can still be viewed on the XML Source page.");
         recoveryProblemLabel.getParent().layout(true, true);
+        showLoadProblemInSource();
+    }
+
+    /** Recovery mode on the XML Source page: the status names the problem, and its line is marked in the text. */
+    private void showLoadProblemInSource() {
+        if (loadProblem == null || sourceErrorLabel == null || sourceErrorLabel.isDisposed()) {
+            return;
+        }
+        String where = loadProblem.location();
+        String problem = (where.isEmpty() ? "" : "At " + where + ": ") + loadProblem.message();
+        sourceErrorLabel.setText(loadProblem.repairable()
+                ? "Invalid XML, so the file is not shown as a diagram. " + problem
+                : "Read-only: rejected for security reasons. " + problem);
+        sourceErrorLabel.setToolTipText(problem);
+        sourceErrorLabel.getParent().layout(true, true);
+        if (sourceView != null && loadProblem.line() > 0) {
+            sourceView.markProblemLine(loadProblem.line());
+        }
     }
 
     /** Shows the XML Source page and, when the parser reported a position, moves the caret to it. */
@@ -1040,6 +1058,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         sourceView.getControl().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         refreshSourceTextFromDocument();
         setSourceEditable(loadProblem == null || loadProblem.repairable());
+        showLoadProblemInSource();
         // Typing is a change: mark the editor dirty so Save and close cannot silently drop it.
         sourceView.addChangeListener(() -> {
             if (syncingSourceText) {
@@ -1126,6 +1145,7 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
         setSourceEditable(true);
         resolveTargetRuntime();
         sourceErrorLabel.setText("XML Source valid and shown as a diagram. Save to keep it.");
+        sourceErrorLabel.setToolTipText(null);
         showDiagramOrRecovery();
         reloadRendererFromDocument();
         refreshSourceTextFromDocument();

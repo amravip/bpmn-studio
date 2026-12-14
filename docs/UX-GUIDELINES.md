@@ -54,8 +54,10 @@ change is checked against this page and verified with a screenshot of the runnin
   dialog with a human-readable preview ("every 10 hours, 3 times").
 - **Large text.** Scripts and long expressions get an "Edit..." dialog with a monospace,
   resizable editor; the inline field shows the first line.
-- **Field help.** Every field and table column has an information icon after its label
-  (`FieldHelp.icon`), a Ctrl+F1 shortcut, and a tooltip with the same text. The popup is
+- **Field help.** Every field and table column has a tooltip on its label (or column header)
+  with its help text, and a Ctrl+F1 shortcut that opens the same text in a popup. There is no
+  information icon next to the label; the help is documented in the field reference
+  (`docs/user-guide/fields/`). The popup is
   a light, theme-aware shell: bold field name, help text, and examples in monospace.
   Backtick spans in the help text render as monospace. Help text is at least 40
   characters, and expression fields end with an `Example:`.
@@ -94,3 +96,5 @@ change is checked against this page and verified with a screenshot of the runnin
 5. Automated tests cover the command layer (`tests/com.bpmnstudio.tests`).
 6. Every new field or table column has help (section 3, Field help). `PropertyFieldHelpTest`
    fails when a field of any runtime has no help or an expression field has no example.
+   `FieldReferenceDocTest` fails when the field reference pages in `docs/user-guide/fields/` are
+   out of date; regenerate them with the environment variable `BPMNSTUDIO_UPDATE_FIELD_DOCS=true` (see `docs/user-guide/fields/README.md`).
