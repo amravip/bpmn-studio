@@ -49,13 +49,22 @@ public final class ExpressionVariables {
             for (Element child : BpmnXml.bpmnChildren(process)) {
                 String name = child.getAttribute("name").trim();
                 if (name.isEmpty()) {
+                    name = child.getAttribute("id").trim();
+                }
+                if (name.isEmpty()) {
                     continue;
                 }
                 switch (child.getLocalName()) {
-                    case "property" -> out.add(new ExpressionVariable(name, "Process property",
-                            "Process property declared by bpmn:property.", SOURCE_PROCESS));
-                    case "dataObject" -> out.add(new ExpressionVariable(name, "Data object",
-                            "Data object declared in the process.", SOURCE_DATA));
+                    case "property" -> {
+                        String type = ItemDefinitions.structureOf(doc, child.getAttribute("itemSubjectRef"));
+                        out.add(new ExpressionVariable(name, type.isEmpty() ? "Process property" : type,
+                                "Process property declared by bpmn:property.", SOURCE_PROCESS));
+                    }
+                    case "dataObject" -> {
+                        String type = ProcessVariables.displayType(child.getAttribute("itemSubjectRef"));
+                        out.add(new ExpressionVariable(name, type.isEmpty() ? "Data object" : type,
+                                "Data object declared in the process.", SOURCE_DATA));
+                    }
                     default -> {
                     }
                 }

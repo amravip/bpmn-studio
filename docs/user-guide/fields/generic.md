@@ -167,6 +167,19 @@ Removes the item. It is disabled while an element refers to it; its tooltip then
 
 Create a new global escalation.
 
+### Process variables
+
+#### Process variables
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the process variable. Expressions, conditions and data mappings read and write it by this name, so use a plain identifier. Example: `amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the variable. Pick a suggestion or type a fully qualified class name such as com.acme.Order. Example: `Integer`. |
+
+Variables of the process. Expressions read and write each one by its name, and a profile that supports data mappings can map them to the inputs and outputs of activities. Example: a variable `amount` of type Integer.
+
 ## Start event (none)
 
 This element type has no fields beyond the common fields.

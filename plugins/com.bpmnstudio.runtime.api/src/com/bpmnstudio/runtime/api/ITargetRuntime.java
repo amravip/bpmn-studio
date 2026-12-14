@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.properties.PropertySection;
@@ -133,6 +134,19 @@ public interface ITargetRuntime {
      * need not override this. Called from the workspace listener, so it must not touch the UI.
      */
     default void forgetProjectResource(String fileName) {
+    }
+
+    /**
+     * Engine content that a new custom task needs beyond its default attributes, for example the data inputs and
+     * outputs declared by a work item definition. The editor runs the returned command in the same undo step as the
+     * default attributes, right after the element is added. Return null when there is nothing to add (the default).
+     * The command must not change the element's id, and must only be built from the given descriptor.
+     *
+     * @param elementId id of the new element; never blank
+     * @param task the custom task that was placed; never null
+     */
+    default ICommand customTaskInitializer(BpmnDocument document, String elementId, CustomTaskDescriptor task) {
+        return null;
     }
 
     /**

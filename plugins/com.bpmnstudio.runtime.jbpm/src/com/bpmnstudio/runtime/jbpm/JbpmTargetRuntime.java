@@ -11,7 +11,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.DataMappings;
+import com.bpmnstudio.core.properties.DataMappings.Input;
+import com.bpmnstudio.core.properties.DataMappings.MappingKind;
+import com.bpmnstudio.core.properties.DataMappings.Output;
 import com.bpmnstudio.core.properties.ExpressionVariable;
+import com.bpmnstudio.core.properties.ProcessVariables;
+import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
@@ -165,6 +171,41 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
      * context {@code kcontext}, which conditions and scripts of jBPM can read.
      */
     @Override
+    public List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
+        return JbpmPropertySections.build(document, elementId);
+    }
+
+    /**
+     * Data inputs (one per work item parameter) and data outputs (one per result) of a new work item task, with no
+     * mappings yet. The parameters are typed with the Java types of the work item definition.
+     */
+    @Override
+    public ICommand customTaskInitializer(BpmnDocument document, String elementId, CustomTaskDescriptor task) {
+        if (task == null) {
+            return null;
+        }
+        Map<String, String> params = task.inputParameters() == null ? Map.of() : task.inputParameters();
+        Map<String, String> results = task.outputParameters() == null ? Map.of() : task.outputParameters();
+        if (params.isEmpty() && results.isEmpty()) {
+            return null;
+        }
+        List<Input> inputs = params.entrySet().stream()
+                .map(e -> new Input(e.getKey(), simpleType(e.getValue()), MappingKind.NONE, "", "", -1)).toList();
+        List<Output> outputs = results.entrySet().stream()
+                .map(e -> new Output(e.getKey(), simpleType(e.getValue()), "", -1)).toList();
+        return DataMappings.write(document, elementId, inputs, outputs, JbpmDataTypes.INSTANCE,
+                ProcessVariables.Style.PROPERTY);
+    }
+
+    /** jBPM writes java.lang types by their simple name (structureRef="String"), as its own designer does. */
+    static String simpleType(String type) {
+        if (type != null && type.startsWith("java.lang.") && type.indexOf('.', "java.lang.".length()) < 0) {
+            return type.substring("java.lang.".length());
+        }
+        return type;
+    }
+
+    @Override
     public List<ExpressionVariable> getExpressionVariables(BpmnDocument document, String elementId) {
         return List.of(new ExpressionVariable("kcontext", "Built-in",
                 "The jBPM knowledge context of the running process, for example kcontext.getProcessInstance().",
@@ -276,6 +317,10 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
 
     @Override
     public List<IQuickFix> getQuickFixes(ValidationIssue issue) {
+        List<IQuickFix> declare = JbpmQuickFixes.forIssue(issue);
+        if (!declare.isEmpty()) {
+            return declare;
+        }
         if (issue != null && "jbpm.process.missingPackageName".equals(issue.ruleId()) && issue.elementId() != null) {
             return List.of(new IQuickFix() {
                 @Override

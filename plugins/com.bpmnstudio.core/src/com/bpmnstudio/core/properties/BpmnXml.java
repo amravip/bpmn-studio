@@ -50,7 +50,22 @@ public final class BpmnXml {
     private static final List<String> THROW_EVENT = seq(FLOW_NODE, "property", "dataInput",
             "dataInputAssociation", "inputSet", "eventDefinition", "eventDefinitionRef");
 
+    private static final List<String> IO_SPECIFICATION = seq(BASE, "dataInput", "dataOutput", "inputSet", "outputSet");
+    private static final List<String> DATA_ASSOCIATION = seq(BASE, "sourceRef", "targetRef", "transformation",
+            "assignment");
+
     private static final Map<String, List<String>> ORDER = Map.ofEntries(
+            Map.entry("process", seq(BASE, "supportedInterfaceRef", "ioSpecification", "ioBinding", "auditing",
+                    "monitoring", "property", "laneSet", "flowElement", "artifact", "resourceRole",
+                    "correlationSubscription", "supports")),
+            Map.entry("ioSpecification", IO_SPECIFICATION),
+            Map.entry("inputSet", seq(BASE, "dataInputRefs", "optionalInputRefs", "whileExecutingInputRefs",
+                    "outputSetRefs")),
+            Map.entry("outputSet", seq(BASE, "dataOutputRefs", "optionalOutputRefs", "whileExecutingOutputRefs",
+                    "inputSetRefs")),
+            Map.entry("dataInputAssociation", DATA_ASSOCIATION),
+            Map.entry("dataOutputAssociation", DATA_ASSOCIATION),
+            Map.entry("assignment", seq(BASE, "from", "to")),
             Map.entry("sequenceFlow", seq(FLOW_ELEMENT, "conditionExpression")),
             Map.entry("exclusiveGateway", FLOW_NODE),
             Map.entry("inclusiveGateway", FLOW_NODE),
@@ -157,6 +172,15 @@ public final class BpmnXml {
         if (existing != null) {
             return existing;
         }
+        return createChild(owner, localName);
+    }
+
+    /**
+     * Always creates a new BPMN child with the owner's prefix and inserts it at its XSD sequence position,
+     * after any existing child of the same slot. Use it for repeatable children such as {@code dataInput}
+     * or {@code dataInputAssociation}; use {@link #ensureChild} for singleton children.
+     */
+    public static Element createChild(Element owner, String localName) {
         Document doc = owner.getOwnerDocument();
         Element child = doc.createElementNS(BpmnNamespaces.BPMN2, qualify(owner, localName));
         List<String> order = ORDER.get(owner.getLocalName());
@@ -170,12 +194,97 @@ public final class BpmnXml {
                 }
             }
         }
-        if (anchor != null) {
-            owner.insertBefore(child, anchor);
-        } else {
-            owner.appendChild(child);
-        }
+        insertFormatted(owner, child, anchor);
         return child;
+    }
+
+    /**
+     * Inserts {@code child} before {@code anchor} (or at the end when {@code anchor} is null) with the
+     * indentation of the surrounding source. When the owner is written on its own line, the child gets a
+     * newline and the sibling indentation in front of it, and the owner's closing tag stays on its own line.
+     * A compact owner (children on the same line as its tags) receives the child without whitespace.
+     */
+    public static void insertFormatted(Element owner, Node child, Node anchor) {
+        String ownerIndent = indentOf(owner);
+        if (ownerIndent == null) {
+            owner.insertBefore(child, anchor);
+            return;
+        }
+        Document doc = owner.getOwnerDocument();
+        String childIndent = siblingIndent(owner, ownerIndent);
+        if (anchor != null) {
+            Node prev = anchor.getPreviousSibling();
+            Node point = isFormattingText(prev) ? prev : anchor;
+            owner.insertBefore(doc.createTextNode(newline(childIndent)), point);
+            owner.insertBefore(child, point);
+            if (point == anchor) {
+                owner.insertBefore(doc.createTextNode(newline(childIndent)), anchor);
+            }
+            return;
+        }
+        Node last = owner.getLastChild();
+        if (isFormattingText(last)) {
+            owner.insertBefore(doc.createTextNode(newline(childIndent)), last);
+            owner.insertBefore(child, last);
+        } else {
+            owner.appendChild(doc.createTextNode(newline(childIndent)));
+            owner.appendChild(child);
+            owner.appendChild(doc.createTextNode(newline(ownerIndent)));
+        }
+    }
+
+    /**
+     * Removes a direct child together with the whitespace line in front of it, so no blank line with trailing
+     * indentation is left behind.
+     */
+    public static void removeFormatted(Element owner, Node child) {
+        Node prev = child.getPreviousSibling();
+        if (isFormattingText(prev)) {
+            owner.removeChild(prev);
+        }
+        owner.removeChild(child);
+    }
+
+    /** {@link #removeFormatted} for every direct BPMN child with the given local name. */
+    public static boolean removeChildrenFormatted(Element owner, String localName) {
+        boolean any = false;
+        for (Element c : findChildren(owner, localName)) {
+            removeFormatted(owner, c);
+            any = true;
+        }
+        return any;
+    }
+
+    /** Indentation of an element written on its own line, "" for the document element, null when compact. */
+    private static String indentOf(Element el) {
+        if (el.getParentNode() instanceof Document) {
+            return "";
+        }
+        Node prev = el.getPreviousSibling();
+        return isFormattingText(prev) ? afterNewline(prev.getNodeValue()) : null;
+    }
+
+    private static String siblingIndent(Element owner, String ownerIndent) {
+        for (Node n = owner.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n.getNodeType() == Node.ELEMENT_NODE && isFormattingText(n.getPreviousSibling())) {
+                return afterNewline(n.getPreviousSibling().getNodeValue());
+            }
+        }
+        return ownerIndent + "  ";
+    }
+
+    /** A whitespace-only text node that starts a new line. */
+    private static boolean isFormattingText(Node n) {
+        return n != null && n.getNodeType() == Node.TEXT_NODE && n.getNodeValue().isBlank()
+                && n.getNodeValue().indexOf('\n') >= 0;
+    }
+
+    private static String afterNewline(String ws) {
+        return ws.substring(ws.lastIndexOf('\n') + 1);
+    }
+
+    private static String newline(String indent) {
+        return "\n" + indent;
     }
 
     /** Sets a plain (non-expression) text child such as {@code script}. Blank text removes the child. */

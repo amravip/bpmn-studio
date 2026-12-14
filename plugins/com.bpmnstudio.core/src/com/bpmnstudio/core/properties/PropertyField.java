@@ -159,7 +159,12 @@ public sealed interface PropertyField permits PropertyField.TextField, PropertyF
         /** {@code "true"} or {@code "false"}; an empty cell means the engine default. */
         BOOLEAN,
         /** A Java class name, edited like {@link ClassField} with {@link Column#supertypes()}. */
-        CLASS
+        CLASS,
+        /**
+         * A process variable name. Free text, with suggestions taken from {@link Column#choices()} (typically the
+         * variables the process declares). Values that are not suggested are accepted.
+         */
+        VARIABLE
     }
 
     /**

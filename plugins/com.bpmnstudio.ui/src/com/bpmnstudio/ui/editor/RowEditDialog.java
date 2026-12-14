@@ -157,11 +157,36 @@ final class RowEditDialog extends TitleAreaDialog {
         return section != null ? section : root.addNewSection(SETTINGS_SECTION);
     }
 
+    /** Longest message, in characters, that the title area shows in full on two lines. */
+    private static final int MESSAGE_LIMIT = 150;
+
+    /**
+     * The leading whole sentences of a table's help that fit in the title area, which shows about two lines and cuts
+     * the rest off mid-word. Backticks mark code in the help popup; a dialog message shows them literally, so they go.
+     */
+    static String summary(String help) {
+        String text = help.replace("`", "").strip();
+        if (text.length() <= MESSAGE_LIMIT) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder();
+        for (String sentence : text.split("(?<=\\.)\\s+")) {
+            if (out.length() > 0 && out.length() + 1 + sentence.length() > MESSAGE_LIMIT) {
+                break;
+            }
+            if (out.length() > 0) {
+                out.append(' ');
+            }
+            out.append(sentence);
+        }
+        return out.toString();
+    }
+
     @Override
     public void create() {
         super.create();
         setTitle((adding ? "Add " : "Edit ") + rowName(label));
-        setMessage(description != null && !description.isBlank() ? description
+        setMessage(description != null && !description.isBlank() ? summary(description)
                 : adding ? "Enter the values of the new row." : "Change the values of this row.");
         if (firstControl != null) {
             firstControl.setFocus();
@@ -237,6 +262,8 @@ final class RowEditDialog extends TitleAreaDialog {
             control = createClassRow(column, current);
         } else if (column.kind() == ColumnKind.EXPRESSION) {
             control = createExpressionRow(column, current);
+        } else if (column.kind() == ColumnKind.VARIABLE) {
+            control = createVariableCombo(column, current);
         } else {
             Text text = new Text(form, SWT.SINGLE | SWT.BORDER);
             text.setText(current);
@@ -316,6 +343,27 @@ final class RowEditDialog extends TitleAreaDialog {
         });
         values.put(column.key(), () -> combo.getSelectionIndex() < 0 ? ""
                 : options.get(combo.getSelectionIndex()).value());
+        if (firstControl == null) {
+            firstControl = combo;
+        }
+        return combo;
+    }
+
+    /**
+     * A variable name: an editable combo. The user types any name, or picks one of the suggested variables with the
+     * arrow keys or the drop-down, as with every other native combo. Hover and F1 show the column help.
+     */
+    private Combo createVariableCombo(Column column, String current) {
+        Combo combo = new Combo(form, SWT.DROP_DOWN);
+        for (Choice suggestion : column.choices()) {
+            combo.add(suggestion.value());
+        }
+        combo.setText(current);
+        combo.setToolTipText(column.tooltip());
+        FieldHelp.attach(combo, column.header(), column.tooltip());
+        combo.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        combo.addModifyListener(e -> onChange());
+        values.put(column.key(), combo::getText);
         if (firstControl == null) {
             firstControl = combo;
         }

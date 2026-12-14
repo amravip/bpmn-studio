@@ -62,7 +62,7 @@ class ActivitiConverterCompatTest {
         assertNotNull(process, at(ENGINE, V, "process") + "no executable process parsed");
     }
 
-    private static BpmnModel parse(byte[] bytes, boolean validateSchema) {
+    static BpmnModel parse(byte[] bytes, boolean validateSchema) {
         return new BpmnXMLConverter().convertToBpmnModel(() -> new ByteArrayInputStream(bytes), validateSchema, false);
     }
 

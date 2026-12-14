@@ -42,7 +42,17 @@ public final class RenameIdCommand implements ICommand {
             "outgoing",
             "flowNodeRef",
             "sourceRef",
-            "targetRef"
+            "targetRef",
+            "dataInputRefs",
+            "optionalInputRefs",
+            "whileExecutingInputRefs",
+            "dataOutputRefs",
+            "optionalOutputRefs",
+            "whileExecutingOutputRefs",
+            "inputSetRefs",
+            "outputSetRefs",
+            "loopDataInputRef",
+            "loopDataOutputRef"
     );
 
     private final BpmnDocument document;

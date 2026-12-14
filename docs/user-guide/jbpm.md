@@ -34,6 +34,30 @@ Select the process to edit these settings in the **jBPM Process** section.
 | **Script Dialect** (section **jBPM Script**) | Script task | `scriptFormat` | The script dialect. The values are `http://www.java.com/java`, `http://www.mvel.org/2.0` and `http://www.javascript.com/javascript`, for Java, MVEL and JavaScript. The default is Java. |
 | **Flow Priority** (section **jBPM Flow**) | Sequence flow | `drools:priority` | The priority of the flow. |
 
+## Process variables
+
+A process variable is a value that the process keeps while it runs. Expressions, conditions and data mappings read and write it by name. Select the process to edit the **Process variables** section. Each row has a **Name**, which is a plain identifier such as `amount`, and a **Type**, which is a Java type such as `Integer` or a fully qualified class name such as `com.acme.Order`. The Type field suggests the types already used in the process.
+
+## Data inputs and outputs
+
+Service, user, send, receive and business rule tasks, the generic task and call activities have a **Data inputs** and a **Data outputs** section. These sections map values between the process and the activity:
+
+- A **data input** passes a value into the activity. Its **Name** is the parameter name that the engine passes, for example the work item parameter name. Its **Mapping** is one of:
+  - **Process variable** copies the value of a process variable into the parameter. Set **Variable** to the name of the variable.
+  - **Value** passes a constant, written as plain text, in **Value**. Use it for a fixed setting such as `ManagerReview`.
+  - **None** leaves the parameter unset.
+- A **data output** returns a value from the activity. Its **Name** is the key of the result as the engine reports it. Its **Variable** is the process variable that receives the result when the activity completes. A blank **Variable** ignores the result.
+
+A variable that the process does not declare yet is declared automatically when you type its name in a **Variable** cell, with the type of the row. Undo removes the mapping and the declaration together.
+
+### User task inputs
+
+The data inputs of a user task are the inputs of the human task. jBPM reads `TaskName`, `ActorId`, `GroupId`, `Priority`, `Comment`, `Skippable` and similar names as task properties. Any other name is passed as an ordinary parameter. For example, a data input named `TaskName` with the constant `ManagerReview` sets the name of the task.
+
+### Call activity mapping
+
+A call activity starts another process and maps values in both directions. The **Data inputs** of the call activity name the variables of the called process that receive a value, and the **Data outputs** name the variables of the called process whose values are copied back. For example, a data input named `childAmount` with the process variable `amount` copies the parent's `amount` into the child process, and a data output named `childResult` with the process variable `total` copies the child's `childResult` back into the parent's `total` when the child completes.
+
 ## Human tasks
 
 A user task is a jBPM human task. Give it a **name**, or set **Work Item Name** to the task name of the handler. A user task with neither is reported as a warning. See [Validation rules](#validation-rules).
@@ -75,6 +99,8 @@ The jBPM profile adds the following rules. Each rule id starts with `jbpm.`.
 | `jbpm.businessRuleTask.missingRuleFlowGroup` | Error | A business rule task has no `drools:ruleFlowGroup`. | None. |
 | `jbpm.scriptTask.unsupportedDialect` | Warning | A script task names a `scriptFormat` that is not one of the jBPM 7.74 dialects: Java, MVEL or JavaScript. | None. |
 | `jbpm.userTask.missingName` | Warning | A user task has no name and no `drools:taskName`. | None. |
+
+A data association whose source or target refers to an element or a variable that does not exist in the document is an error of the core validation for every profile (`core.dataAssociation.danglingReference`). When the missing reference is a process variable (the source of a data input or the target of a data output), the error offers the quick fix **Declare process variable '<name>'**. It declares the variable on the process, with the type of the mapping, in one undo step. A missing element reference, such as the target of a data input, has no quick fix.
 
 ## Working with jBPM files
 

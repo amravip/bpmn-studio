@@ -72,7 +72,7 @@ BPMN Studio picks the profile in this order. The first setting that is present w
 2. **Project setting.** Set on the project's property page, **BPMN Studio**. Right-click the project, choose **Properties**, and select **BPMN Studio**. The setting applies to every BPMN file in the project that has no file override.
 3. **Workspace setting.** Set in **Window > Preferences > BPMN Studio** with **Default Target Runtime**.
 4. **Auto-detection.** BPMN Studio reads the file and selects the profile whose engine it recognizes. Activiti and Flowable files are recognized by their engine namespaces, and jBPM files by jBPM execution settings. If more than one profile matches with equal confidence, BPMN Studio uses Generic BPMN 2.0 and shows a message in the status line.
-5. **Generic BPMN 2.0.** Standard BPMN 2.0 with schema and core rules only.
+5. **Generic BPMN 2.0.** Standard BPMN 2.0 with schema and core rules only. Its properties panel has a **Process variables** section, so the variables that a process declares can be edited and suggested in expressions. It has no engine-specific settings or data mappings.
 
 If a file override or a project setting names a profile that is not installed, BPMN Studio uses Generic BPMN 2.0 and reports that in the status line. The file is not changed.
 

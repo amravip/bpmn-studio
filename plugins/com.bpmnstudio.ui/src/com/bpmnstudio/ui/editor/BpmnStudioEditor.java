@@ -495,13 +495,14 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
                             reportError("Could not apply the custom task defaults: the palette entry is no longer available.");
                             return;
                         }
-                        applyCustomTaskDefaults(elementId, entry.label(), entry.defaultAttributes());
+                        applyCustomTaskDefaults(elementId, entry.label(), entry.defaultAttributes(),
+                                customTaskById(entry.customTaskId()));
                         return;
                     }
                     CustomTaskDescriptor task = pendingCustomTask;
                     pendingCustomTask = null;
                     if (task != null) {
-                        applyCustomTaskDefaults(elementId, task.name(), task.defaultAttributes());
+                        applyCustomTaskDefaults(elementId, task.name(), task.defaultAttributes(), task);
                     }
                 });
             }
@@ -967,7 +968,8 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
      * The custom task's default attributes are set as one undoable step, so undo removes them together. The element
      * itself was added by the canvas step before it.
      */
-    private void applyCustomTaskDefaults(String elementId, String taskName, Map<String, String> defaultAttributes) {
+    private void applyCustomTaskDefaults(String elementId, String taskName, Map<String, String> defaultAttributes,
+                                         CustomTaskDescriptor descriptor) {
         if (document == null) {
             return;
         }
@@ -989,16 +991,36 @@ public final class BpmnStudioEditor extends MultiPageEditorPart implements IGoto
             }
             defaults.add(new SetAttributeCommand(document, elementId, nsUri, qName, local, attr.getValue()));
         }
-        if (!defaults.isEmpty()) {
-            try {
-                commandStack.execute(new CompositeCommand("Set " + taskName + " defaults", defaults));
-            } catch (RuntimeException ex) {
-                reportError("Could not apply " + taskName + " defaults: " + ex.getMessage());
-                return;
+        try {
+            // The runtime's content (for example data inputs and outputs) joins the same undo step.
+            if (descriptor != null) {
+                ICommand initializer = activeRuntime.customTaskInitializer(document, elementId, descriptor);
+                if (initializer != null) {
+                    defaults.add(initializer);
+                }
             }
+            if (!defaults.isEmpty()) {
+                commandStack.execute(new CompositeCommand("Set " + taskName + " defaults", defaults));
+            }
+        } catch (RuntimeException ex) {
+            reportError("Could not apply " + taskName + " defaults: " + ex.getMessage());
+            return;
         }
         runValidation();
         refreshPropertiesPanel(elementId);
+    }
+
+    /** The custom task with this id in the active runtime and project scope, or null when it is not available. */
+    private CustomTaskDescriptor customTaskById(String customTaskId) {
+        if (customTaskId == null || customTaskId.isBlank() || activeRuntime == null) {
+            return null;
+        }
+        for (CustomTaskDescriptor task : activeRuntime.getCustomTasks(resourceScope())) {
+            if (customTaskId.equals(task.id())) {
+                return task;
+            }
+        }
+        return null;
     }
 
     private void repairLayoutAction() {

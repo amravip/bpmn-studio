@@ -167,6 +167,19 @@ Removes the item. It is disabled while an element refers to it; its tooltip then
 
 Create a new global escalation.
 
+### Process variables
+
+#### Process variables
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the process variable. Expressions, conditions and data mappings read and write it by this name, so use a plain identifier. Example: `amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the variable. Pick a suggestion or type a fully qualified class name such as com.acme.Order. Example: `Integer`. |
+
+Variables of the process. Expressions read and write each one by its name, and a profile that supports data mappings can map them to the inputs and outputs of activities. Example: a variable `amount` of type Integer.
+
 ### jBPM Process
 
 #### Package Name
@@ -541,6 +554,36 @@ When ticked, the activity is a compensation handler: it runs only to undo a comp
 
 Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
 
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Parameters that jBPM passes to the work item handler when the task starts. Each row is one parameter and says where its value comes from. Example: the parameter `Amount` mapped to the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
+
 ### jBPM Task
 
 #### Work Item Name
@@ -617,6 +660,36 @@ Standard BPMN implementation attribute, for example `##WebService` or `##unspeci
 
 Message that this send or receive task uses. Pick one of the messages defined in the Messages section. Example: `Msg_OrderShipped`.
 
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Parameters that jBPM passes to the work item handler when the task starts. Each row is one parameter and says where its value comes from. Example: the parameter `Amount` mapped to the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
+
 ## Receive task
 
 ### Loop
@@ -655,6 +728,36 @@ Message that this send or receive task uses. Pick one of the messages defined in
 
 When ticked, the receive task can start a new process instance when its message arrives. Use it only for the first task of a process. Written as instantiate; the default is off.
 
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Parameters that jBPM passes to the work item handler when the task starts. Each row is one parameter and says where its value comes from. Example: the parameter `Amount` mapped to the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
+
 ## User task
 
 ### Loop
@@ -684,6 +787,36 @@ Expression checked after each instance completes. When it is true the remaining 
 **Kind:** Checkbox.
 
 When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Inputs of the human task. jBPM reads TaskName, ActorId, GroupId, Priority, Comment, Skippable and similar names as task properties; any other name is passed as an ordinary parameter. Example: `TaskName` with the constant `ManagerReview`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
 
 ### jBPM Task
 
@@ -741,6 +874,36 @@ When ticked, the activity is a compensation handler: it runs only to undo a comp
 
 Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and Flowable read the Implementation section of the engine instead, so set the implementation there. Example: `##WebService`.
 
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Parameters that jBPM passes to the work item handler when the task starts. Each row is one parameter and says where its value comes from. Example: the parameter `Amount` mapped to the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
+
 ### jBPM Rules
 
 #### Ruleflow Group
@@ -779,6 +942,36 @@ When ticked, the activity is a compensation handler: it runs only to undo a comp
 
 Process that this call activity starts, by id. The list shows the processes of this document. Example: `Process_Payment`.
 
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Values passed from this process into the called process. Each row names a variable of the called process and gives the value: a variable of this process or a constant. Example: the input `childAmount` taken from the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Values copied back from the called process when it completes. Each row names a variable of the called process and the variable of this process that receives it. Example: the output `childResult` written to the process variable `total`.
+
 ## Task
 
 ### Loop
@@ -814,6 +1007,36 @@ Upper limit on the iterations of a standard loop, as a whole number. Use it as a
 **Kind:** Checkbox.
 
 When ticked, the activity is a compensation handler: it runs only to undo a completed activity when a compensation event is thrown. Written as isForCompensation; the default is off. Leave it off for normal activities.
+
+### Data inputs
+
+#### Data inputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the parameter as the engine passes it to the task, for example the work item parameter name. Example: `Amount`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the value passed in. Pick a suggestion or type a class name. Example: `Integer`. |
+| Mapping | Choice. Allowed values: `VARIABLE` (Process variable), `VALUE` (Value), `NONE` (None) | No | Where the value comes from. Process variable copies a variable into the parameter, Value passes a constant, and None leaves the parameter unset. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable whose value is passed in. Suggestions are the variables the process declares; a new name is declared with this type. Example: `amount`. Used only when `Mapping` is `VARIABLE`. |
+| Value | Expression | No | Constant passed to the parameter, written as plain text. Example: `ManagerReview`. Used only when `Mapping` is `VALUE`. |
+
+Parameters that jBPM passes to the work item handler when the task starts. Each row is one parameter and says where its value comes from. Example: the parameter `Amount` mapped to the process variable `amount`.
+
+### Data outputs
+
+#### Data outputs
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the result as the engine reports it back, for example the key of the result map. Example: `Result`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Java type of the returned value. Pick a suggestion or type a class name. Example: `String`. |
+| Variable | Variable name (free text; suggestions are the process variables) | No | Process variable that receives the result when the activity completes. Leave it blank to ignore the result. Example: `status`. |
+
+Results that the task returns when it completes. Each row names a result and the process variable that receives it. Example: the result `Result` written to the process variable `status`.
 
 ### jBPM Task
 

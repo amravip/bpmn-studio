@@ -67,7 +67,7 @@ class FlowableConverterCompatTest {
     }
 
     /** Calls the converter's three-argument convertToBpmnModel with a provider of the declared interface type. */
-    private static BpmnModel parse(byte[] bytes, boolean validateSchema) throws Exception {
+    static BpmnModel parse(byte[] bytes, boolean validateSchema) throws Exception {
         BpmnXMLConverter converter = new BpmnXMLConverter();
         Method m = null;
         for (Method candidate : BpmnXMLConverter.class.getMethods()) {

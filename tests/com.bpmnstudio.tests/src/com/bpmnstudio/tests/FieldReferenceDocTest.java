@@ -411,6 +411,7 @@ public class FieldReferenceDocTest {
             case CHOICE -> "Choice. Allowed values: " + choiceList(column.choices());
             case BOOLEAN -> "Checkbox (true or false; empty means the engine default)";
             case CLASS -> "Java class name";
+            case VARIABLE -> "Variable name (free text; suggestions are the process variables)";
         };
     }
 

@@ -28,6 +28,8 @@ import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.BpmnXml;
 import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.DataSections;
+import com.bpmnstudio.core.properties.ProcessVariables;
 import com.bpmnstudio.core.properties.ElementEditCommand;
 import com.bpmnstudio.core.properties.ExpressionFeedback;
 import com.bpmnstudio.core.properties.ExtensionElements;
@@ -149,6 +151,11 @@ final class ActivitiFamilySections {
                             "Groups whose members may start this process, comma-separated. Leave it blank for no group"
                                     + " restriction. Example: `management,sales`.",
                             "candidateStarterGroups", true, false, "Set candidate starter groups")));
+            PropertySection dataObjects = DataSections.processVariables(doc, id, d.preferredPrefix() + ".dataObjects",
+                    "Data objects", ProcessVariables.Style.DATA_OBJECT, d.namespaceUri(), d.preferredPrefix());
+            if (dataObjects != null) {
+                out.add(dataObjects);
+            }
             out.add(listenerSection(false));
             out.add(eventListenerSection());
             return out;

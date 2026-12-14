@@ -36,11 +36,33 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   project. Existing runtimes need no change.
 - The XML Source tab shows line numbers and colours tags, attribute names and values, comments and CDATA, in light
   or dark colours.
+- Process variables in every profile: a **Process variables** section on the process (name and type), with the
+  same table in the Generic, jBPM, Activiti and Flowable profiles. Expressions and data mappings read them by name.
+- Data objects for Activiti and Flowable: a **Data objects** section on the process with name, XSD type and an
+  optional initial value. The engine converts the initial value to the type when the process starts.
+- jBPM data inputs and outputs for service, user, send, receive and business rule tasks, the generic task and call
+  activities. A data input
+  maps a process variable, a constant (**Value**) or nothing (**None**); a data output stores its result in a
+  process variable. A user task's inputs `TaskName`, `ActorId` and `GroupId` set the human task properties. A call
+  activity maps values into the called process and back.
+- A **Variable** column in the data input and output tables, with suggestions from the process variables. A name
+  that the process does not declare yet is declared with the type of its row, in one undo step.
+- A custom task from a `.wid` file gets its parameters as data inputs and outputs, unmapped until you choose a
+  mapping.
+- `ITargetRuntime.customTaskInitializer(BpmnDocument, String, CustomTaskDescriptor)`, a default method that lets a
+  runtime add engine content to a new custom task. The editor runs it in the same undo step as the task's defaults.
+  Existing runtimes need no change.
+- Validation: a data association whose source or target refers to a missing element or variable is an error in the
+  core validator (`core.dataAssociation.danglingReference`). When the missing reference is a process variable (the
+  source of a data input or the target of a data output), the error offers the jBPM quick fix **Declare process
+  variable '<name>'**, one undo step.
 
 ### Changed
 
 - Custom tasks added from the properties panel are placed to the right of the existing shapes, not at a fixed spot
   that could overlap them.
+- There is no information icon next to a field label any more. The help is the tooltip on the label and the Ctrl+F1
+  popup, and the field reference lists it.
 
 ### Fixed
 

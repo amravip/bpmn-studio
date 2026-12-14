@@ -181,6 +181,20 @@ Users who may start this process, comma-separated. Leave it blank to let any use
 
 Groups whose members may start this process, comma-separated. Leave it blank for no group restriction. Example: `management,sales`.
 
+### Data objects
+
+#### Data objects
+
+**Kind:** Table, one row per entry. Columns:
+
+| Column | Kind | Required | Description |
+|---|---|---|---|
+| Name | Text | Yes | Name of the data object. Expressions, conditions and data mappings read and write it by this name, so use a plain identifier. Example: `order`. |
+| Type | Variable name (free text; suggestions are the process variables) | No | Type of the data object. Pick a suggestion; BPMN Studio stores it as the matching XSD type, for example String becomes xsd:string. Example: `Integer`. |
+| Initial value | Text | No | Optional value the variable starts with, written as text and converted by the engine to the variable type. Leave it blank to start without a value. Example: `ACME-1`. |
+
+Data objects of the process, typed with XSD types. Expressions read and write each one by its name. Example: a data object `order` of type String.
+
 ### Execution listeners
 
 #### Execution listeners

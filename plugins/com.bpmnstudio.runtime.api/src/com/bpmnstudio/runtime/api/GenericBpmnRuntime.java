@@ -4,6 +4,11 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.DataSections;
+import com.bpmnstudio.core.properties.ProcessVariables;
+import com.bpmnstudio.core.properties.PropertySection;
+
 /**
  * Built-in engine-independent Generic BPMN 2.0 profile (FR-07).
  */
@@ -29,6 +34,14 @@ public final class GenericBpmnRuntime implements ITargetRuntime {
     @Override
     public String getDescription() {
         return "Engine-independent OMG BPMN 2.0.2 profile with zero-loss preservation of vendor extensions.";
+    }
+
+    /** Process variables of a plain BPMN process: {@code bpmn:property} elements with Java types. */
+    @Override
+    public List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
+        PropertySection variables = DataSections.processVariables(document, elementId,
+                "generic.processVariables", "Process variables", ProcessVariables.Style.PROPERTY, null, null);
+        return variables == null ? List.of() : List.of(variables);
     }
 
     @Override

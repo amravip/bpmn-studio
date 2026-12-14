@@ -92,6 +92,16 @@ The **Form properties** section lists the form fields of a start event or a user
 
 A process has the **Process starters** section, with **Candidate starter users** and **Candidate starter groups**.
 
+## Data objects
+
+The process has a **Data objects** section that declares the data objects of the process. Each row has these columns:
+
+- **Name** is the identifier that expressions use to read and write the data object, for example `order`. Use a plain identifier.
+- **Type** takes an XSD type. Pick a suggestion from the list, and BPMN Studio stores the matching XSD type, for example String becomes `xsd:string`.
+- **Initial value** is optional. It is written as text, and the engine converts it to the type of the data object when the process starts. Leave it blank to start without a value. Example: `ACME-1` for a data object of type String.
+
+Data objects are listed with the process variables in the expression editor, under their own group. See [Expressions](#expressions).
+
 ## Call activities
 
 A call activity has a **Called instance** section, with the called element and its type (look up by key or by id, or in the same deployment), the business key, and the process instance name. It also has these mapping tables:

@@ -54,6 +54,28 @@ groups the variables in the expression editor. Use a blank source to put a varia
 Return only variables that are valid for the element. The Activiti family, for example, lists
 Flowable-only variables only for Flowable.
 
+## Custom task initializer
+
+A custom task often needs more than its default attributes. A work item definition, for example, declares
+parameters that become data inputs and outputs. Override `customTaskInitializer` to add that engine content:
+
+```java
+@Override
+public ICommand customTaskInitializer(BpmnDocument document, String elementId, CustomTaskDescriptor task) {
+    // One data input per input parameter (the value is its Java type), unmapped until the user picks a mapping.
+    List<Input> inputs = task.inputParameters().entrySet().stream()
+            .map(e -> new Input(e.getKey(), e.getValue(), MappingKind.NONE, "", "", -1)).toList();
+    List<Output> outputs = task.outputParameters().entrySet().stream()
+            .map(e -> new Output(e.getKey(), e.getValue(), "", -1)).toList();
+    return DataMappings.write(document, elementId, inputs, outputs);
+}
+```
+
+The editor runs the returned command in the same undo step as the default attributes, right after the task is
+placed, so one undo removes both. Return `null` (the default) when there is nothing to add. The command must
+not change the element's id, and it should be built only from the descriptor and the document. `DataMappings`
+and `MappingKind` are in `com.bpmnstudio.core.properties`.
+
 ## Reserved extension points
 
 `com.bpmnstudio.runtime.api` also declares the extension points below. They are **reserved for future use**:

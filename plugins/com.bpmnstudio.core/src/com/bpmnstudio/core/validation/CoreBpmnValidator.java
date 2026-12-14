@@ -11,6 +11,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.BpmnXml;
 import com.bpmnstudio.core.properties.PropertyField.Feedback;
 import com.bpmnstudio.core.properties.TimerExpressions;
 import com.bpmnstudio.core.xml.BpmnNamespaces;
@@ -323,6 +324,40 @@ public final class CoreBpmnValidator implements IBpmnValidator {
                             ValidationCategory.BPMN_SEMANTIC,
                             eventId,
                             "Timer event '" + eventId + "': " + feedback.message()));
+                }
+            }
+        }
+
+        // 8. Data associations: every sourceRef, targetRef and assignment target must name an element that exists
+        for (Element association : document.getAllElements()) {
+            String local = association.getLocalName();
+            if (!"dataInputAssociation".equals(local) && !"dataOutputAssociation".equals(local)) {
+                continue;
+            }
+            String owner = association.getParentNode() instanceof Element parent ? parent.getAttribute("id") : "";
+            // The role (association kind and reference) is part of the message: markers rebuild issues from the
+            // message, and the jBPM quick fix needs it to tell a variable reference from an element reference.
+            record Ref(Element element, String role) {
+            }
+            List<Ref> refs = new ArrayList<>();
+            for (Element child : BpmnXml.bpmnChildren(association)) {
+                if ("sourceRef".equals(child.getLocalName()) || "targetRef".equals(child.getLocalName())) {
+                    refs.add(new Ref(child, association.getLocalName() + " " + child.getLocalName()));
+                } else if ("assignment".equals(child.getLocalName())) {
+                    for (Element to : BpmnXml.findChildren(child, "to")) {
+                        refs.add(new Ref(to, association.getLocalName() + " assignment to"));
+                    }
+                }
+            }
+            for (Ref ref : refs) {
+                String target = ref.element().getTextContent().trim();
+                if (!target.isEmpty() && !byId.containsKey(target)) {
+                    issues.add(ValidationIssue.error(
+                            "core.dataAssociation.danglingReference",
+                            ValidationCategory.BPMN_SEMANTIC,
+                            owner,
+                            "Data association of '" + owner + "' refers to '" + target + "' in " + ref.role()
+                                    + ", which does not exist in the document."));
                 }
             }
         }
