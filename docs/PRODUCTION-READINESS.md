@@ -22,7 +22,7 @@ BPMN Studio 1.1.1 is released, signed and installable from the public update sit
 | Public p2 update site | Done | `https://amravip.github.io/bpmn-studio/updates/latest/`, with a composite site that keeps 1.0.0, 1.0.1, 1.1.0 and 1.1.1 |
 | Signed artifacts | Done | All 14 published artifacts carry PGP signatures; public key in [`releng/signing-key.asc`](../releng/signing-key.asc) |
 | Checksums and SBOM | Done | SHA-256 for the repository archive; CycloneDX SBOM in JSON and XML attached to the release |
-| Clean install from the public site | Done | Installed 1.1.0 from the update site into a clean Eclipse 2026-09 and opened the example diagrams |
+| Clean install from the public site | Done | Installed 1.1.1 from the public update site into Eclipse 2026-09 |
 | Eclipse Marketplace listing | Partial | [Listing](https://marketplace.eclipse.org/content/bpmn-studio) submitted with the text, logo and screenshots in [`docs/marketplace`](marketplace/listing.md); awaiting moderation |
 
 ## Automated verification
