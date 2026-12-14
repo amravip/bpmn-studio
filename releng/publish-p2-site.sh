@@ -7,7 +7,8 @@
 #   updates/<version>/   immutable p2 repository for that release
 #   updates/latest/      copy of the newest release (the URL users and Marketplace point at)
 #   updates/             p2 composite of every released version (lets users pick older ones)
-#   index.html           human-readable landing page; .nojekyll disables Jekyll on GitHub Pages
+#   index.html           human-readable landing page, also copied into updates/, updates/latest/ and
+#                        updates/<version>/; .nojekyll disables Jekyll on GitHub Pages
 set -euo pipefail
 
 SRC=${1:?built p2 repository directory, e.g. repository/target/repository}
@@ -61,7 +62,7 @@ ALL_URL="${BASE_URL%/}/updates/"
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BPMN Studio for Eclipse — Update Site</title>
+<title>BPMN Studio for Eclipse - Update Site</title>
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #1f2328; }
   code { background: #f2f4f6; padding: .15rem .35rem; border-radius: 4px; word-break: break-all; }
@@ -73,10 +74,11 @@ ALL_URL="${BASE_URL%/}/updates/"
 <p>This is an Eclipse p2 update site. It is meant to be used from inside Eclipse, not browsed.</p>
 <h2>Install</h2>
 <ol>
-  <li>In Eclipse 2025-03 or newer (Java 21), open <b>Help → Install New Software…</b></li>
+  <li>In Eclipse 2025-03 or newer (Java 21), open <b>Help &gt; Install New Software...</b></li>
   <li>In <b>Work with</b>, paste <code>${LATEST_URL}</code> and press Enter.</li>
-  <li>Select <b>BPMN Studio — Core Modeler</b> and any runtime extensions you need, then finish and restart.</li>
+  <li>Select <b>BPMN Studio - Core Modeler</b> and any runtime extensions you need, then finish and restart.</li>
 </ol>
+<p>Or install from the <a href="https://marketplace.eclipse.org/content/bpmn-studio">Eclipse Marketplace</a>. Documentation, source code and issue tracker: <a href="https://github.com/amravip/bpmn-studio">github.com/amravip/bpmn-studio</a>.</p>
 <p>Latest version: <b>${VERSION}</b>. To choose an older version, use <code>${ALL_URL}</code> and clear <i>Show only the latest versions</i>.</p>
 <h2>Versions</h2>
 <ul>
@@ -91,5 +93,10 @@ HTML
 </html>
 HTML
 } > "$SITE/index.html"
+# The same page in every update-site folder, so a browser opening the URL from a listing or the docs
+# gets this page instead of a 404 (p2 ignores index.html).
+cp "$SITE/index.html" "$UPDATES/index.html"
+cp "$SITE/index.html" "$UPDATES/latest/index.html"
+cp "$SITE/index.html" "$UPDATES/$VERSION/index.html"
 
 echo "Staged $VERSION into $SITE (versions: ${VERSIONS[*]})"
