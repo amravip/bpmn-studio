@@ -68,10 +68,14 @@ import com.bpmnstudio.core.command.SetDocumentationCommand;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.properties.BpmnPropertySections;
 import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.ExpressionFeedback;
+import com.bpmnstudio.core.properties.ExpressionVariable;
+import com.bpmnstudio.core.properties.ExpressionVariables;
 import com.bpmnstudio.core.properties.PropertyField;
 import com.bpmnstudio.core.properties.PropertyField.Column;
 import com.bpmnstudio.core.properties.PropertyField.ColumnKind;
 import com.bpmnstudio.core.properties.PropertyField.Row;
+import com.bpmnstudio.core.properties.PropertyField.TextHints;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.properties.ReferenceKind;
 import com.bpmnstudio.core.validation.ValidationIssue;
@@ -267,7 +271,8 @@ final class PropertiesPanel {
             String secondary = targetId.isBlank() ? typeText : typeText + " · " + targetId;
             boolean editable = !doc.isGraphicalReadOnly();
 
-            List<PropertySection> sections = new ArrayList<>(BpmnPropertySections.forElement(doc, elementId));
+            List<PropertySection> sections = new ArrayList<>(
+                    BpmnPropertySections.forElement(doc, elementId, conditionLanguages(runtime)));
             if (!targetId.isBlank()) {
                 sections.addAll(engineSections(doc, runtime, targetId));
             }
@@ -314,6 +319,38 @@ final class PropertiesPanel {
             logError("Runtime " + runtime.getId() + " failed to provide property sections for " + targetId, e);
             return List.of();
         }
+    }
+
+    /** Condition languages of the runtime for the Ctrl+Space proposals. A faulty runtime contributes none. */
+    private static List<String> conditionLanguages(ITargetRuntime runtime) {
+        try {
+            List<String> languages = runtime.getConditionLanguages();
+            return languages == null ? List.of() : languages;
+        } catch (RuntimeException e) {
+            logError("Runtime " + runtime.getId() + " failed to provide condition languages", e);
+            return List.of();
+        }
+    }
+
+    /**
+     * Variables in scope for an expression of the selected element: the variables the document declares and the ones the
+     * runtime adds, without duplicate names. A faulty runtime contributes none.
+     */
+    private List<ExpressionVariable> expressionVariables() {
+        Model m = model;
+        if (m == null || document == null || m.targetId().isBlank()) {
+            return List.of();
+        }
+        List<ExpressionVariable> out = new ArrayList<>(ExpressionVariables.standard(document, m.targetId()));
+        try {
+            List<ExpressionVariable> engine = runtime.getExpressionVariables(document, m.targetId());
+            if (engine != null) {
+                out.addAll(engine);
+            }
+        } catch (RuntimeException e) {
+            logError("Runtime " + runtime.getId() + " failed to provide expression variables for " + m.targetId(), e);
+        }
+        return ExpressionVariables.distinct(out);
     }
 
     private static void logError(String message, Throwable t) {
@@ -589,7 +626,7 @@ final class PropertiesPanel {
             for (String text : labels) {
                 width = Math.max(width, gc.textExtent(text).x);
             }
-            return width;
+            return width + FieldHelp.iconSpace();
         } finally {
             gc.dispose();
         }
@@ -683,7 +720,10 @@ final class PropertiesPanel {
         String targetId = m.targetId();
         boolean hasId = !targetId.isBlank();
 
-        textField(client, labelWidth, "Name", null, false, false, m.editable(),
+        textField(client, labelWidth, "Name",
+                "Display name of the element, shown on the diagram and in the Outline. Leave it blank to show the id."
+                        + " Example: `Review order`.",
+                false, false, m.editable(),
                 () -> attribute(targetId, "name"),
                 value -> {
                     if (hasId) {
@@ -691,14 +731,19 @@ final class PropertiesPanel {
                     }
                     return true;
                 });
-        textField(client, labelWidth, "ID", "Element id. Renaming updates references in the file.",
+        textField(client, labelWidth, "ID",
+                "Unique id of the element in this file. Renaming updates every reference to it, such as the flows that"
+                        + " connect to it. Example: `Task_ReviewOrder`.",
                 false, true, m.editable(), () -> targetId,
                 value -> {
                     String newId = value.trim();
                     return hasId && !newId.isBlank() && !newId.equals(targetId)
                             && host.renameElement(targetId, newId);
                 });
-        textField(client, labelWidth, "Documentation", null, true, false, m.editable(),
+        textField(client, labelWidth, "Documentation",
+                "Free text that describes the element for people who read the model. It is written as"
+                        + " `documentation` and engines do not use it. Example: `Checks the order before payment.`",
+                true, false, m.editable(),
                 () -> readChildText(document.findElementById(targetId), "documentation"),
                 value -> {
                     if (hasId) {
@@ -742,9 +787,18 @@ final class PropertiesPanel {
     }
 
     private void bindBooleanField(Composite parent, int index, PropertyField.BooleanField f, boolean editable) {
-        Button check = toolkit.createButton(parent, f.label(), SWT.CHECK);
+        Composite cell = toolkit.createComposite(parent);
+        GridLayout cellLayout = new GridLayout(2, false);
+        cellLayout.marginWidth = 0;
+        cellLayout.marginHeight = 0;
+        cellLayout.horizontalSpacing = 4;
+        cell.setLayout(cellLayout);
+        cell.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        Button check = toolkit.createButton(cell, f.label(), SWT.CHECK);
         check.setToolTipText(f.tooltip());
-        check.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+        check.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        FieldHelp.icon(cell, f.label(), f.tooltip());
+        FieldHelp.attach(check, f.label(), f.tooltip());
         check.setEnabled(editable);
         check.setSelection(Boolean.TRUE.equals(f.value().get()));
         check.addSelectionListener(new SelectionAdapter() {
@@ -763,6 +817,7 @@ final class PropertiesPanel {
         Combo combo = combo(parent, SWT.DROP_DOWN | SWT.READ_ONLY);
         combo.setLayoutData(fillWidth(SWT.CENTER));
         combo.setToolTipText(f.tooltip());
+        FieldHelp.attach(combo, f.label(), f.tooltip());
         combo.setEnabled(editable);
         List<Choice> choices = f.choices();
         for (Choice choice : choices) {
@@ -808,6 +863,7 @@ final class PropertiesPanel {
         Combo combo = combo(row, isProcess ? SWT.DROP_DOWN : (SWT.DROP_DOWN | SWT.READ_ONLY));
         combo.setLayoutData(fillWidth(SWT.CENTER));
         combo.setToolTipText(f.tooltip());
+        FieldHelp.attach(combo, f.label(), f.tooltip());
         combo.setEnabled(editable);
         for (RefEntry entry : referenceEntries(f)) {
             combo.add(entry.label());
@@ -923,6 +979,7 @@ final class PropertiesPanel {
             addLabel(parent, pd.label(), pd.description(), labelWidth, SWT.CENTER);
             Button check = toolkit.createButton(parent, "", SWT.CHECK);
             check.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, true, false));
+            FieldHelp.attach(check, pd.label(), pd.description());
             check.setEnabled(editable);
             check.setSelection("true".equalsIgnoreCase(current.get()));
             check.addSelectionListener(new SelectionAdapter() {
@@ -937,6 +994,7 @@ final class PropertiesPanel {
             Combo combo = combo(parent, SWT.DROP_DOWN | SWT.READ_ONLY);
             combo.setLayoutData(fillWidth(SWT.CENTER));
             combo.setToolTipText(pd.description());
+            FieldHelp.attach(combo, pd.label(), pd.description());
             combo.setEnabled(editable);
             combo.add("");
             pd.allowedValues().forEach(combo::add);
@@ -952,8 +1010,10 @@ final class PropertiesPanel {
         } else {
             boolean monospace = pd.fieldType() == PropertyDescriptor.FieldType.EXPRESSION
                     || pd.fieldType() == PropertyDescriptor.FieldType.JAVA_TYPE;
+            TextHints hints = pd.fieldType() == PropertyDescriptor.FieldType.EXPRESSION
+                    ? TextHints.expression(0, ExpressionFeedback::braces) : TextHints.NONE;
             textField(parent, labelWidth, pd.label(), pd.description(), false, monospace, editable, current,
-                    write);
+                    write, () -> hints);
         }
     }
 
@@ -963,11 +1023,19 @@ final class PropertiesPanel {
      */
     private void bindClassField(Composite parent, int index, PropertyField.ClassField f, int labelWidth,
                                 String targetId, boolean editable) {
-        Hyperlink link = toolkit.createHyperlink(parent, f.label(), SWT.NONE);
+        Composite cell = toolkit.createComposite(parent);
+        GridLayout cellLayout = new GridLayout(2, false);
+        cellLayout.marginWidth = 0;
+        cellLayout.marginHeight = 0;
+        cellLayout.horizontalSpacing = 4;
+        cell.setLayout(cellLayout);
+        GridData cellData = new GridData(SWT.LEFT, SWT.CENTER, false, false);
+        cellData.widthHint = labelWidth;
+        cell.setLayoutData(cellData);
+        Hyperlink link = toolkit.createHyperlink(cell, f.label(), SWT.NONE);
         link.setToolTipText(f.tooltip());
-        GridData linkData = new GridData(SWT.LEFT, SWT.CENTER, false, false);
-        linkData.widthHint = labelWidth;
-        link.setLayoutData(linkData);
+        link.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        FieldHelp.icon(cell, f.label(), f.tooltip());
         link.addHyperlinkListener(new HyperlinkAdapter() {
             @Override
             public void linkActivated(HyperlinkEvent e) {
@@ -981,7 +1049,7 @@ final class PropertiesPanel {
         rowLayout.marginHeight = 0;
         row.setLayout(rowLayout);
         row.setLayoutData(fillWidth(SWT.CENTER));
-        textValue(row, labelWidth, f.tooltip(), false, true, editable,
+        textValue(row, labelWidth, f.label(), f.tooltip(), false, true, editable,
                 () -> nz(fieldAt(index, PropertyField.ClassField.class).value().get()),
                 value -> {
                     host.apply(fieldAt(index, PropertyField.ClassField.class).setter().apply(value.trim()));
@@ -1035,9 +1103,7 @@ final class PropertiesPanel {
                                 boolean editable) {
         // A table that is the only content of a section titled like the table needs no second heading.
         if (!f.label().equals(currentSectionTitle)) {
-            Label label = toolkit.createLabel(parent, f.label());
-            label.setToolTipText(f.tooltip());
-            label.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+            addSpanningLabel(parent, f.label(), f.tooltip());
         }
 
         Composite area = toolkit.createComposite(parent);
@@ -1054,6 +1120,7 @@ final class PropertiesPanel {
         Table table = toolkit.createTable(tableHost, SWT.FULL_SELECTION | SWT.BORDER);
         table.setHeaderVisible(true);
         table.setLinesVisible(true);
+        FieldHelp.attach(table, f.label(), f.tooltip());
         GridData tableData = new GridData(SWT.FILL, SWT.FILL, true, false);
         tableData.heightHint = table.getItemHeight() * TABLE_ROWS + table.getHeaderHeight() + 4;
         tableHost.setLayoutData(tableData);
@@ -1212,7 +1279,7 @@ final class PropertiesPanel {
                 fieldAt(index, PropertyField.TableField.class).tooltip(),
                 true, fieldAt(index, PropertyField.TableField.class).columns(),
                 fieldAt(index, PropertyField.TableField.class).nested(), new Row(Map.of()), actionsFor(),
-                classNameBase(targetId));
+                classNameBase(targetId), this::expressionVariables);
         if (dialog.open() != Window.OK) {
             return;
         }
@@ -1229,7 +1296,7 @@ final class PropertiesPanel {
             return;
         }
         RowEditDialog dialog = new RowEditDialog(body.getShell(), f.label(), f.tooltip(), false, f.columns(), f.nested(),
-                rows.get(sel), actionsFor(), classNameBase(targetId));
+                rows.get(sel), actionsFor(), classNameBase(targetId), this::expressionVariables);
         if (dialog.open() != Window.OK) {
             return;
         }
@@ -1319,15 +1386,31 @@ final class PropertiesPanel {
                            boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit,
                            Supplier<PropertyField.TextHints> hints) {
         addLabel(parent, label, tooltip, labelWidth, multiline ? SWT.TOP : SWT.CENTER);
-        return textValue(parent, labelWidth, tooltip, multiline, monospace, editable, current, commit, hints);
+        return textValue(parent, labelWidth, label, tooltip, multiline, monospace, editable, current, commit, hints);
     }
 
-    /** The control part of {@link #textField}: a text in the next grid cell, bound to {@code current}. */
-    private Text textValue(Composite parent, int labelWidth, String tooltip, boolean multiline, boolean monospace,
-                           boolean editable, Supplier<String> current, Predicate<String> commit,
+    /**
+     * The control part of {@link #textField}: a text in the next grid cell, bound to {@code current}. An expression
+     * field ({@link TextHints#expression()}) adds the expression marker and an Edit... button in the same cell. Ctrl+F1
+     * opens the help of the field, and Ctrl+Space proposes the variables in scope and the field's suggestions.
+     */
+    private Text textValue(Composite parent, int labelWidth, String label, String tooltip, boolean multiline,
+                           boolean monospace, boolean editable, Supplier<String> current, Predicate<String> commit,
                            Supplier<PropertyField.TextHints> hints) {
+        boolean expression = hints.get().expression();
+        Composite host = parent;
+        Button editButton = null;
+        if (expression) {
+            host = toolkit.createComposite(parent);
+            GridLayout hostLayout = new GridLayout(3, false);
+            hostLayout.marginWidth = 0;
+            hostLayout.marginHeight = 0;
+            hostLayout.horizontalSpacing = 4;
+            host.setLayout(hostLayout);
+            host.setLayoutData(fillWidth(multiline ? SWT.TOP : SWT.CENTER));
+        }
         int style = multiline ? (SWT.MULTI | SWT.WRAP | SWT.V_SCROLL) : SWT.SINGLE;
-        Text text = toolkit.createText(parent, "", style);
+        Text text = toolkit.createText(host, "", style);
         text.setToolTipText(tooltip);
         text.setEnabled(editable);
         if (monospace) {
@@ -1338,6 +1421,20 @@ final class PropertiesPanel {
             gd.heightHint = textHeight(text, hints.get().visibleLines());
         }
         text.setLayoutData(gd);
+        if (expression) {
+            int align = multiline ? SWT.TOP : SWT.CENTER;
+            Label marker = toolkit.createLabel(host, "${}");
+            marker.setForeground(JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR));
+            marker.setToolTipText("Expression: evaluated when it is used. Ctrl+Space lists the variables in scope.");
+            marker.setLayoutData(new GridData(SWT.LEFT, align, false, false));
+            editButton = toolkit.createButton(host, "Edit...", SWT.PUSH);
+            editButton.setToolTipText("Edit expression (Ctrl+Space)");
+            editButton.setEnabled(editable);
+            editButton.setLayoutData(new GridData(SWT.LEFT, align, false, false));
+        }
+        FieldHelp.attach(text, label, tooltip);
+        ExpressionContentAssist.install(text, expression, this::expressionVariables,
+                () -> hints.get().suggestions());
         FeedbackRow feedback = hints.get().feedback() == null
                 ? null : new FeedbackRow(parent, labelWidth, text, multiline, hints);
         text.setText(nz(current.get()));
@@ -1367,6 +1464,21 @@ final class PropertiesPanel {
                 tryCommit.run();
             }
         });
+        if (editButton != null) {
+            // OK in the dialog sets the field text and commits it like typing and pressing Enter would.
+            Button edit = editButton;
+            edit.addSelectionListener(new SelectionAdapter() {
+                @Override
+                public void widgetSelected(SelectionEvent e) {
+                    ExpressionEditorDialog dialog = new ExpressionEditorDialog(edit.getShell(), label, text.getText(),
+                            expressionVariables(), hints.get().feedback(), ExpressionSnippets.forField(label));
+                    if (dialog.open() == Window.OK && dialog.getResult() != null) {
+                        text.setText(dialog.getResult());
+                        tryCommit.run();
+                    }
+                }
+            });
+        }
         if (!multiline) {
             text.addListener(SWT.DefaultSelection, ev -> tryCommit.run());
         }
@@ -1529,11 +1641,33 @@ final class PropertiesPanel {
         return combo;
     }
 
+    /** A field label in the label column, followed by its info icon. The cell is {@code labelWidth} wide. */
     private void addLabel(Composite parent, String text, String tooltip, int labelWidth, int verticalAlign) {
-        Label label = toolkit.createLabel(parent, text);
+        Composite cell = labelCell(parent, text, tooltip);
+        GridData cellData = new GridData(SWT.LEFT, verticalAlign, false, false);
+        cellData.widthHint = labelWidth;
+        cell.setLayoutData(cellData);
+    }
+
+    /** A label with its info icon across both columns of the panel, for tables and other wide fields. */
+    private void addSpanningLabel(Composite parent, String text, String tooltip) {
+        Composite cell = labelCell(parent, text, tooltip);
+        cell.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 2, 1));
+    }
+
+    /** Label and info icon in a two-column row. The caller sets the layout data of the returned cell. */
+    private Composite labelCell(Composite parent, String text, String tooltip) {
+        Composite cell = toolkit.createComposite(parent);
+        GridLayout cellLayout = new GridLayout(2, false);
+        cellLayout.marginWidth = 0;
+        cellLayout.marginHeight = 0;
+        cellLayout.horizontalSpacing = 4;
+        cell.setLayout(cellLayout);
+        Label label = toolkit.createLabel(cell, text);
         label.setToolTipText(tooltip);
-        label.setLayoutData(new GridData(SWT.LEFT, verticalAlign, false, false));
-        ((GridData) label.getLayoutData()).widthHint = labelWidth;
+        label.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        FieldHelp.icon(cell, text, tooltip);
+        return cell;
     }
 
     @SuppressWarnings("unchecked")

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
@@ -74,6 +75,16 @@ public final class ActivitiTargetRuntime implements ITargetRuntime {
     @Override
     public List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
         return ActivitiFamilyRuntime.propertySections(document, elementId, ActivitiDialect.ACTIVITI);
+    }
+
+    @Override
+    public List<ExpressionVariable> getExpressionVariables(BpmnDocument document, String elementId) {
+        return ActivitiFamilyRuntime.expressionVariables(document, elementId, ActivitiDialect.ACTIVITI);
+    }
+
+    @Override
+    public List<String> getConditionLanguages() {
+        return ActivitiFamilyRuntime.conditionLanguages();
     }
 
     @Override

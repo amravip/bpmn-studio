@@ -127,7 +127,9 @@ public class GatewayBranchesTest {
                 .map(PropertyField::label).toList());
 
         PropertyField.TextField yes = (PropertyField.TextField) branches.fields().get(0);
-        assertEquals("Condition for flow 'Yes' (Flow_Yes) to Ship order. Blank means no condition.", yes.tooltip());
+        assertEquals("Condition for flow 'Yes' (Flow_Yes) to Ship order. The gateway takes the first flow whose"
+                + " condition is true. Give every flow a condition except the default flow. Example: `${amount > 1000}`.",
+                yes.tooltip());
         assertEquals("${approved}", yes.value().get());
 
         CommandStack stack = new CommandStack();
@@ -155,8 +157,9 @@ public class GatewayBranchesTest {
         PropertySection boundary = sections.stream().filter(s -> "boundary".equals(s.id())).findFirst().orElseThrow();
         PropertyField.BooleanField interrupting = (PropertyField.BooleanField) boundary.fields().get(0);
         assertEquals("Interrupting", interrupting.label());
-        assertEquals("When the event fires, the activity is cancelled. Clear this for a non-interrupting event.",
-                interrupting.tooltip());
+        assertEquals("When the event fires, the attached activity is cancelled (default). Clear it for a"
+                + " non-interrupting event, which starts a parallel path and leaves the activity running. Written as"
+                + " cancelActivity.", interrupting.tooltip());
         assertEquals(Boolean.FALSE, interrupting.value().get());
         assertEquals("Attached to", boundary.fields().get(1).label());
         assertEquals("Ship order (Ship)", ((PropertyField.TextField) boundary.fields().get(1)).value().get());

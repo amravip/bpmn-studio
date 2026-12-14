@@ -49,11 +49,13 @@ public final class GenericBpmnRuntime implements ITargetRuntime {
                 new PropertyDescriptor(
                         "generic.name", "Name", "General", null, "name", "name",
                         PropertyDescriptor.FieldType.STRING, "", List.of(), Set.of("*"),
-                        "Display name of the BPMN element"),
+                        "Display name of this element, shown on the diagram and in lists. Engines and reviewers read it"
+                                + " as the label of the step. Example: `Review order`."),
                 new PropertyDescriptor(
                         "generic.isExecutable", "Executable", "Process", null, "isExecutable", "isExecutable",
                         PropertyDescriptor.FieldType.BOOLEAN, "true", List.of("true", "false"), Set.of("process"),
-                        "Marks whether the process is executable")
+                        "Whether an engine should run this process (isExecutable). Engines skip processes that are not"
+                                + " executable.")
         );
     }
 }

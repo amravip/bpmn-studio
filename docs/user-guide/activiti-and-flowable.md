@@ -134,6 +134,23 @@ A script task has a **Script task** section with **Result variable** and **Auto-
 - The **Default flow** setting of a gateway names the outgoing sequence flow that is taken when no condition matches. BPMN Studio checks that the default flow belongs to the gateway.
 - As you type a condition, the editor shows whether its braces are balanced.
 
+## Expressions
+
+Activiti and Flowable evaluate expressions with JUEL, written as `${...}` or `#{...}`. The expression fields of service tasks, user tasks (assignee, priority, due date, skip expression), multi-instance loops (collection), sequence flow conditions and timers accept an expression. They show the `${}` marker and the **Edit...** button described in the [editor reference](editor.md#properties-panel).
+
+Variables that you can read in an expression depend on the element:
+
+- **Form properties** of the start event or user task, and the **Results** of a service task or script task (`resultVariableName`, `resultVariable`).
+- **Start event:** the **initiator** variable, when one is set.
+- **Multi-instance:** the element variable and index variable, and the built-ins `nrOfInstances`, `nrOfActiveInstances`, `nrOfCompletedInstances` and `loopCounter`.
+- **Engine:** `execution` on flow nodes and sequence flows.
+- **Task** (user tasks): `task`. Flowable also offers `taskIdVariableName` and `taskCompleterVariableName` on user tasks.
+- **Flowable only:** the process instance id variable of a call activity, and the error variable of an error event.
+
+Variables that are declared in the process (`bpmn:property`) and the data objects are listed as well.
+
+Sequence flow conditions have a **Condition language** field. Leave it blank for JUEL. Press **Ctrl+Space** in the field to choose from `groovy`, `javascript` or `juel`. You can type any other language name.
+
 ## Engine-specific rules
 
 The rules below apply to the Activiti and Flowable profiles. Each rule id starts with the engine's prefix, `activiti.` or `flowable.`. Rule ids appear in the **Problems** view and in the properties panel.

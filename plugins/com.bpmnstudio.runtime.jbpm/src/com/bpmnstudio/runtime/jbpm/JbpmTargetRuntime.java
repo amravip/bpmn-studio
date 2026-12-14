@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.bpmnstudio.core.command.ICommand;
 import com.bpmnstudio.core.command.SetAttributeCommand;
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
@@ -119,36 +120,61 @@ public final class JbpmTargetRuntime implements ITargetRuntime {
         props.add(new PropertyDescriptor(
                 "jbpm.packageName", "Package Name", "jBPM Process", NS_DROOLS, "drools:packageName", "packageName",
                 PropertyDescriptor.FieldType.STRING, "com.example.process", List.of(), Set.of("process"),
-                "jBPM/KIE package name for this process"));
+                "KIE package that contains this process in the jBPM project (drools:packageName). Use the package"
+                        + " name of the project that deploys the process. Example: `com.example.process`."));
         props.add(new PropertyDescriptor(
                 "jbpm.version", "Process Version", "jBPM Process", NS_DROOLS, "drools:version", "version",
                 PropertyDescriptor.FieldType.STRING, "1.0", List.of(), Set.of("process"),
-                "jBPM process version"));
+                "Version label of this process in the jBPM deployment (drools:version). Change it when the process"
+                        + " changes, so that revisions can be told apart. Example: `1.1`."));
         props.add(new PropertyDescriptor(
                 "jbpm.adHoc", "Ad-Hoc Process", "jBPM Process", NS_DROOLS, "drools:adHoc", "adHoc",
                 PropertyDescriptor.FieldType.BOOLEAN, "false", List.of("true", "false"), Set.of("process"),
-                "Whether this jBPM process executes in ad-hoc mode"));
+                "Marks the process as ad hoc (drools:adHoc), so that a user can choose which activities to run instead of"
+                        + " following a fixed flow. Written as adHoc; the default is false."));
 
         props.add(new PropertyDescriptor(
                 "jbpm.taskName", "Work Item Name", "jBPM Task", NS_DROOLS, "drools:taskName", "taskName",
                 PropertyDescriptor.FieldType.STRING, "", List.of(), Set.of("task", "serviceTask", "userTask"),
-                "Registered jBPM WorkItemHandler taskName"));
+                "Name of the WorkItemHandler that runs this task (drools:taskName). The engine looks the handler up by this"
+                        + " name, so it must match a handler registered in the engine or a work item definition (.wid) in"
+                        + " the project. Example: `Log`."));
         props.add(new PropertyDescriptor(
                 "jbpm.ruleFlowGroup", "Ruleflow Group", "jBPM Rules", NS_DROOLS, "drools:ruleFlowGroup", "ruleFlowGroup",
                 PropertyDescriptor.FieldType.STRING, "", List.of(), Set.of("businessRuleTask"),
-                "Drools ruleflow-group executed by this Business Rule Task"));
+                "Ruleflow group of the Drools rules that this business rule task runs (drools:ruleFlowGroup). The rules in"
+                        + " the group are fired when the task is reached. Example: `approval`."));
         props.add(new PropertyDescriptor(
                 "jbpm.scriptFormat", "Script Dialect", "jBPM Script", null, "scriptFormat", "scriptFormat",
                 PropertyDescriptor.FieldType.ENUM, "http://www.java.com/java",
                 List.of("http://www.java.com/java", "http://www.mvel.org/2.0", "http://www.javascript.com/javascript"),
                 Set.of("scriptTask"),
-                "jBPM script dialect"));
+                "Language of the script body, given as its dialect URI. Java is the default, MVEL and JavaScript are the"
+                        + " other choices. Example: `http://www.mvel.org/2.0` for an MVEL script."));
         props.add(new PropertyDescriptor(
                 "jbpm.flowPriority", "Flow Priority", "jBPM Flow", NS_DROOLS, "drools:priority", "priority",
                 PropertyDescriptor.FieldType.INTEGER, "1", List.of(), Set.of("sequenceFlow"),
-                "jBPM outgoing sequence flow evaluation priority"));
+                "Evaluation priority of this outgoing flow when a gateway checks several conditions (drools:priority, a"
+                        + " whole number, default 1). Flows with a lower value are checked first. Example: `2`."));
 
         return props;
+    }
+
+    /**
+     * jBPM expression variables beyond the process properties that the editor lists from the document: the knowledge
+     * context {@code kcontext}, which conditions and scripts of jBPM can read.
+     */
+    @Override
+    public List<ExpressionVariable> getExpressionVariables(BpmnDocument document, String elementId) {
+        return List.of(new ExpressionVariable("kcontext", "Built-in",
+                "The jBPM knowledge context of the running process, for example kcontext.getProcessInstance().",
+                "Engine"));
+    }
+
+    /** jBPM condition dialects. MVEL is the default when the language is blank. */
+    @Override
+    public List<String> getConditionLanguages() {
+        return List.of("http://www.mvel.org/2.0", "http://www.java.com/java");
     }
 
     /**

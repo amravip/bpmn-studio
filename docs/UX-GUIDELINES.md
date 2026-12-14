@@ -54,6 +54,15 @@ change is checked against this page and verified with a screenshot of the runnin
   dialog with a human-readable preview ("every 10 hours, 3 times").
 - **Large text.** Scripts and long expressions get an "Edit..." dialog with a monospace,
   resizable editor; the inline field shows the first line.
+- **Field help.** Every field and table column has an information icon after its label
+  (`FieldHelp.icon`), a Ctrl+F1 shortcut, and a tooltip with the same text. The popup is
+  a light, theme-aware shell: bold field name, help text, and examples in monospace.
+  Backtick spans in the help text render as monospace. Help text is at least 40
+  characters, and expression fields end with an `Example:`.
+- **Expressions.** A field that takes an expression is flagged in the property model
+  (`TextHints.expression`). It shows a `${}` marker and an "Edit..." button
+  (Ctrl+Space), which opens the expression editor. Its variables come from
+  `ITargetRuntime.getExpressionVariables`. The editor's OK applies one undoable command.
 - **Status, not dialogs.** Successful actions report in the status area or the Eclipse
   status line. Modal dialogs are only for choices and real errors.
 - **Read-only files** show a banner ("This file is read-only") and disable inputs; they
@@ -83,3 +92,5 @@ change is checked against this page and verified with a screenshot of the runnin
 3. Keyboard-only walkthrough of the changed flow.
 4. Undo/redo checked for every new edit path.
 5. Automated tests cover the command layer (`tests/com.bpmnstudio.tests`).
+6. Every new field or table column has help (section 3, Field help). `PropertyFieldHelpTest`
+   fails when a field of any runtime has no help or an expression field has no example.

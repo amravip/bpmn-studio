@@ -5,6 +5,7 @@ import java.util.List;
 import com.bpmnstudio.core.model.BpmnDocument;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
+import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.runtime.api.ClassReference;
 import com.bpmnstudio.runtime.api.CustomTaskDescriptor;
@@ -25,6 +26,20 @@ public final class ActivitiFamilyRuntime {
             return List.of();
         }
         return new ActivitiFamilySections(document, elementId, d).build();
+    }
+
+    /** Engine variables that expressions of the element can read (see {@link FamilyExpressions}). */
+    public static List<ExpressionVariable> expressionVariables(BpmnDocument document, String elementId,
+                                                               ActivitiDialect d) {
+        if (document == null || elementId == null || elementId.isBlank()) {
+            return List.of();
+        }
+        return FamilyExpressions.variables(document, elementId, d);
+    }
+
+    /** Condition languages the engine knows, for the Ctrl+Space proposals of the condition language fields. */
+    public static List<String> conditionLanguages() {
+        return FamilyExpressions.conditionLanguages();
     }
 
     /** Delegate, listener and exception classes named in the document, for build-path checks in the IDE. */

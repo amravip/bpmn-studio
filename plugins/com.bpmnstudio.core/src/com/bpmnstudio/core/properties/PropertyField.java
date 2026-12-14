@@ -22,6 +22,13 @@ public sealed interface PropertyField permits PropertyField.TextField, PropertyF
 
     String label();
 
+    /**
+     * The help text of the field. It is shown as the hover tooltip and in the field help popup (the "i" icon,
+     * Ctrl+F1). Write 1 to 3 sentences on what the field does and when to use it, then the accepted format with one
+     * concrete example. Text in backticks is shown in a monospace font, for example {@code `${initiator}`}. Every
+     * field must have help of at least 40 characters (enforced by the test suite); expression fields include an
+     * "Example:" with an expression.
+     */
     String tooltip();
 
     /** A message about the value being typed, shown while the user edits. ERROR and WARNING also decorate the field. */
@@ -38,10 +45,35 @@ public sealed interface PropertyField permits PropertyField.TextField, PropertyF
      * Presentation hints for a {@link TextField}. {@code visibleLines} sets the height of a multi-line field (0 keeps
      * the default). {@code monospace} selects the text font. {@code feedback} checks the typed text on every change;
      * null means the field shows no feedback. It never blocks the commit.
+     *
+     * <p>{@code expression} marks a field that takes an expression (such as {@code ${order.total > 10}}). The UI then
+     * shows an expression marker, an Edit... button that opens the expression editor, and offers the expression
+     * variables of the element on Ctrl+Space. {@code suggestions} are extra values offered on Ctrl+Space, such as the
+     * condition languages of an engine; they do not restrict what the user may type.
      */
-    record TextHints(int visibleLines, boolean monospace, Function<String, Feedback> feedback) {
+    record TextHints(int visibleLines, boolean monospace, Function<String, Feedback> feedback, boolean expression,
+                     List<String> suggestions) {
 
-        public static final TextHints NONE = new TextHints(0, false, null);
+        public static final TextHints NONE = new TextHints(0, false, null, false, List.of());
+
+        public TextHints {
+            suggestions = suggestions == null ? List.of() : List.copyOf(suggestions);
+        }
+
+        /** Hints without expression or suggestions. */
+        public TextHints(int visibleLines, boolean monospace, Function<String, Feedback> feedback) {
+            this(visibleLines, monospace, feedback, false, List.of());
+        }
+
+        /** Hints for an expression: monospace text with the expression marker, Edit... and variable proposals. */
+        public static TextHints expression(int visibleLines, Function<String, Feedback> feedback) {
+            return new TextHints(visibleLines, true, feedback, true, List.of());
+        }
+
+        /** These hints with the given Ctrl+Space suggestions. */
+        public TextHints withSuggestions(List<String> values) {
+            return new TextHints(visibleLines, monospace, feedback, expression, values);
+        }
     }
 
     /** Free text (attribute or expression text). */

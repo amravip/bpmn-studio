@@ -58,6 +58,10 @@ Single-line text fields commit when you leave the field or press **Enter**. Mult
 
 Fields that refer to a Java class offer **Browse...** and, where the class does not exist, a link that creates it. These actions need a Java project in the workspace, and the Java development tools. Reference fields, such as the called element of a call activity, offer **Browse...** and **New...**.
 
+Every field and every table column has help. An information icon (an "i") sits after each field label, and the table's label has one too. Click the icon, or put the focus in the field and press **Ctrl+F1**, to open a help popup. The popup shows the field name in bold, what the field does, and examples in a monospace font. Press **Esc** to close it and return the focus to the field. The same text is also shown as a tooltip when you hover over the label or a table column header.
+
+Fields that take an expression have a `${}` marker and an **Edit...** button. Click **Edit...**, or press **Ctrl+Space** in the field, to open the expression editor. The editor is resizable, and it remembers its size. It highlights the expression, lists the variables that are available at this element grouped by where they come from (for example Process, Data objects, Form properties, Results, Multi-instance, or Engine), and offers snippets under **Snippets...**. Double-click a variable to insert it. **OK** applies the expression as one undo step. **Ctrl+Space** in an expression field offers the same variables.
+
 ## Outline view
 
 The **Outline** view shows the structure of the diagram as a tree. Each entry shows the element type, its name, and its ID, for example `serviceTask: Score applicant (Task_Score)`. Select an entry to select the element on the canvas.

@@ -30,7 +30,7 @@ Source links below are relative to this file (`docs/developer/`).
 | Path | [`plugins/com.bpmnstudio.core`](../../plugins/com.bpmnstudio.core) |
 | Bundle | `com.bpmnstudio.core` 1.1.0.qualifier, singleton, `JavaSE-21` |
 | Packaging | `eclipse-plugin` |
-| Purpose | The authoritative BPMN model: the DOM-backed document, undoable commands, XML security and preservation, the property model used by the editor and runtimes, validation and templates. |
+| Purpose | The authoritative BPMN model: the DOM-backed document, undoable commands, XML security and preservation, the property model used by the editor and runtimes (including `TextHints.expression`, `ExpressionVariables` and the condition-language suggestions), validation and templates. |
 | API | Exported packages `command`, `layout`, `model`, `properties`, `template`, `validation`, `xml`. Runtime bundles use these types as the model API. |
 | Requires | `org.eclipse.core.runtime` 3.29.0 |
 | Shipped in | Feature `com.bpmnstudio.feature.core` |
@@ -57,7 +57,7 @@ Tests: `tests/com.bpmnstudio.tests`, including `XmlSecurityAndPreservationTest`,
 | Path | [`plugins/com.bpmnstudio.runtime.api`](../../plugins/com.bpmnstudio.runtime.api) |
 | Bundle | `com.bpmnstudio.runtime.api` 1.1.0.qualifier, singleton, `JavaSE-21` |
 | Packaging | `eclipse-plugin` |
-| Purpose | The engine-neutral SPI for target runtimes, the registry that resolves the active runtime, and the generic fallback. |
+| Purpose | The engine-neutral SPI for target runtimes, the registry that resolves the active runtime, and the generic fallback. `ITargetRuntime.getExpressionVariables` and `getConditionLanguages` are default methods that feed the expression editor and condition-language fields. |
 | API | **SPI.** Exported package `com.bpmnstudio.runtime.api`. The contract is documented in [RUNTIME-EXTENSIONS.md](../RUNTIME-EXTENSIONS.md). |
 | Requires | `org.eclipse.core.runtime` 3.29.0, `com.bpmnstudio.core` 1.1.0 |
 | Shipped in | Feature `com.bpmnstudio.feature.core` |
@@ -81,7 +81,7 @@ Tests: `RuntimeFrameworkAndProfilesTest` in `tests/com.bpmnstudio.tests`.
 | Path | [`plugins/com.bpmnstudio.runtime.activitifamily`](../../plugins/com.bpmnstudio.runtime.activitifamily) |
 | Bundle | `com.bpmnstudio.runtime.activitifamily` 1.1.0.qualifier, singleton, `JavaSE-21` |
 | Packaging | `eclipse-plugin` |
-| Purpose | Shared implementation for the Activiti and Flowable profiles: property sections, validators, quick fixes, built-in task types and class references. Each runtime passes its own dialect, so this bundle has no engine branches. |
+| Purpose | Shared implementation for the Activiti and Flowable profiles: property sections, validators, quick fixes, built-in task types and class references. Each runtime passes its own dialect, so this bundle has no engine branches. `FamilyExpressions` lists the variables an expression can read per element. |
 | API | Internal to the Activiti and Flowable runtimes. Exported package `com.bpmnstudio.runtime.activitifamily`. |
 | Requires | `org.eclipse.core.runtime` 3.29.0, `com.bpmnstudio.core` 1.1.0, `com.bpmnstudio.runtime.api` 1.1.0 |
 | Shipped in | Features `com.bpmnstudio.feature.activiti` and `com.bpmnstudio.feature.flowable` |
@@ -199,7 +199,7 @@ Tests: `RendererOfflineAndPerformanceTest` in `tests/com.bpmnstudio.tests`.
 | Path | [`plugins/com.bpmnstudio.ui`](../../plugins/com.bpmnstudio.ui) |
 | Bundle | `com.bpmnstudio.ui` 1.1.0.qualifier, singleton, lazy activation, activator `com.bpmnstudio.ui.BpmnUiActivator` |
 | Packaging | `eclipse-plugin` |
-| Purpose | The Eclipse integration: the multi-page BPMN editor, the properties panel, the outline, problem markers and quick fixes, batch validation, preferences, project runtime property page, the new diagram wizard and the validate command. |
+| Purpose | The Eclipse integration: the multi-page BPMN editor, the properties panel, the outline, problem markers and quick fixes, batch validation, preferences, project runtime property page, the new diagram wizard and the validate command, the field help popup (`FieldHelp`), the expression editor (`ExpressionEditorDialog`), expression highlighting, snippets and Ctrl+Space proposals. |
 | API | Internal. Exported packages `com.bpmnstudio.ui`, `.editor`, `.handlers`, `.markers`, `.preferences`, `.wizard`. The package `com.bpmnstudio.ui.java` is not exported. |
 | Requires | `org.eclipse.core.runtime`, `org.eclipse.core.resources`, `org.eclipse.ui`, `org.eclipse.ui.ide`, `org.eclipse.ui.views`, `org.eclipse.jface`, `org.eclipse.swt`, `org.eclipse.ui.forms`, `com.bpmnstudio.core`, `com.bpmnstudio.runtime.api`, `com.bpmnstudio.renderer` (all 1.1.0). Optional: `org.eclipse.jdt.core`, `org.eclipse.jdt.ui`. |
 | Shipped in | Feature `com.bpmnstudio.feature.core` |

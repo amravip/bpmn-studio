@@ -83,12 +83,15 @@ public final class AcmeSampleRuntime implements ITargetRuntime {
         }
         return List.of(new PropertySection("acme.wiring", "Acme Wiring", List.of(
                 new PropertyField.ClassField("Handler class",
-                        "Runnable that the Acme engine invokes for this task (acme:handler).",
+                        "Runnable that the Acme engine invokes for this task (acme:handler). The class must implement"
+                                + " java.lang.Runnable. Example: `com.example.acme.AuditHandler`.",
                         List.of("java.lang.Runnable"),
                         () -> handler(document, elementId),
                         value -> setHandler(document, elementId, value.trim())),
                 new PropertyField.TableField("Acme Parameters",
-                        "Parameters passed to the Acme engine (acme:param elements in extensionElements).",
+                        "Parameters passed to the Acme engine as acme:param elements in the extension elements of the task."
+                                + " Each row is one parameter; order is kept. Example: a text parameter named `timeout`"
+                                + " with the value `30`.",
                         PARAM_COLUMNS, null,
                         () -> readParams(document, elementId),
                         rows -> writeParams(document, elementId, rows)))));
@@ -97,15 +100,18 @@ public final class AcmeSampleRuntime implements ITargetRuntime {
     private static final String ACME_HANDLER = "handler";
     private static final String PARAM = "param";
     private static final List<PropertyField.Column> PARAM_COLUMNS = List.of(
-            PropertyField.Column.of("name", "Name", PropertyField.ColumnKind.TEXT, "Parameter name."),
+            PropertyField.Column.of("name", "Name", PropertyField.ColumnKind.TEXT,
+                    "Name of the parameter, unique within the task. Example: `timeout`."),
             PropertyField.Column.of("value", "Value", PropertyField.ColumnKind.EXPRESSION,
-                    "Value, or an expression such as ${order.id}."),
-            new PropertyField.Column("kind", "Kind", "How the value is interpreted.",
+                    "Value of the parameter: text, or an expression that is evaluated when the task runs. Example: `${order.id}`."),
+            new PropertyField.Column("kind", "Kind", "How the value is interpreted: as plain text, as an expression,"
+                    + " or as the name of a Java class (then Value is replaced by Class). Example: Expression.",
                     PropertyField.ColumnKind.CHOICE,
                     List.of(new Choice("text", "Text"), new Choice("expression", "Expression"),
                             new Choice("class", "Java class")),
                     List.of(), true, true, null, Set.of()),
-            new PropertyField.Column("class", "Class", "Java class, used when Kind is Java class.",
+            new PropertyField.Column("class", "Class", "Java class that provides the value, used when Kind is Java class."
+                    + " Example: `com.example.acme.OrderIdProvider`.",
                     PropertyField.ColumnKind.CLASS, List.of(), List.of(), true, false, "kind", Set.of("class")));
 
     private static String handler(BpmnDocument document, String elementId) {
@@ -216,7 +222,8 @@ public final class AcmeSampleRuntime implements ITargetRuntime {
                         "MEDIUM",
                         List.of("LOW", "MEDIUM", "HIGH"),
                         Set.of("task", "serviceTask", "userTask"),
-                        "Compliance audit trail verbosity for Acme engine")
+                        "Verbosity of the Acme compliance audit trail for this step (acme:auditLevel). HIGH records the"
+                                + " most detail. Example: `HIGH` for a payment step.")
         );
     }
 

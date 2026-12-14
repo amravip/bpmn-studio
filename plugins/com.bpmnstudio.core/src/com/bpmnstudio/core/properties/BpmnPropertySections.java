@@ -42,6 +42,9 @@ public final class BpmnPropertySections {
     private static final List<String> LOOP_TYPES = List.of("none", "standard", "parallel", "sequential");
     private static final String STANDARD_LOOP = "standardLoopCharacteristics";
     private static final String MULTI_LOOP = "multiInstanceLoopCharacteristics";
+    private static final String CONDITION_LANGUAGE_TIP = "Language of the condition expression, written as the language"
+            + " attribute. Blank uses the engine default (JUEL for Activiti and Flowable, MVEL for jBPM). Ctrl+Space"
+            + " lists the languages the active engine offers. Example: `groovy`.";
 
     private static final List<Choice> TIMER_CHOICES = List.of(
             new Choice("timeDate", "Date"), new Choice("timeDuration", "Duration"), new Choice("timeCycle", "Cycle"));
@@ -65,7 +68,16 @@ public final class BpmnPropertySections {
      * Messages, Signals, Errors and Escalations sections. Unknown ids yield an empty list.
      */
     public static List<PropertySection> forElement(BpmnDocument doc, String elementId) {
+        return forElement(doc, elementId, List.of());
+    }
+
+    /**
+     * As {@link #forElement(BpmnDocument, String)}, with the condition languages an engine knows. They are offered on
+     * Ctrl+Space in the "Condition language" fields; any other language can still be typed.
+     */
+    public static List<PropertySection> forElement(BpmnDocument doc, String elementId, List<String> conditionLanguages) {
         Objects.requireNonNull(doc, "doc");
+        List<String> languages = conditionLanguages == null ? List.of() : List.copyOf(conditionLanguages);
         Element target = resolve(doc, elementId);
         if (target == null || !BpmnNamespaces.BPMN2.equals(target.getNamespaceURI())) {
             return List.of();
@@ -79,11 +91,11 @@ public final class BpmnPropertySections {
             out.add(processSection(doc, id));
             out.addAll(globalSections(doc));
         } else if ("sequenceFlow".equals(ln)) {
-            out.addAll(sequenceFlowSections(doc, target));
+            out.addAll(sequenceFlowSections(doc, target, languages));
         } else if (BpmnXml.GATEWAY_TYPES.contains(ln)) {
-            out.addAll(gatewaySections(doc, target));
+            out.addAll(gatewaySections(doc, target, languages));
         } else if (BpmnXml.CATCH_EVENT_TYPES.contains(ln) || BpmnXml.THROW_EVENT_TYPES.contains(ln)) {
-            out.addAll(eventSections(doc, target));
+            out.addAll(eventSections(doc, target, languages));
         } else if (BpmnXml.ACTIVITY_TYPES.contains(ln)) {
             out.addAll(activitySections(doc, target));
         }
@@ -142,11 +154,17 @@ public final class BpmnPropertySections {
 
     private static PropertySection processSection(BpmnDocument doc, String pid) {
         List<PropertyField> f = List.of(
-                boolAttrField(doc, "Executable", "Written explicitly; absent means not executable.",
+                boolAttrField(doc, "Executable",
+                        "Whether an engine should run this process (written as isExecutable). The XSD has no default,"
+                                + " so the value is always written. Engines skip processes that are not executable.",
                         pid, "isExecutable", false, null),
-                choiceAttrField(doc, "Process type", "Public or private process (None is the default).",
+                choiceAttrField(doc, "Process type",
+                        "Public processes take part in a collaboration with other participants, private processes"
+                                + " are internal. None leaves the attribute unset. Example: `Private`.",
                         pid, "processType", "None", PROCESS_TYPE_CHOICES),
-                boolAttrField(doc, "Closed", "A closed process has no external message flows.",
+                boolAttrField(doc, "Closed",
+                        "A closed process does not communicate with other processes, so it has no message flows."
+                                + " Written as isClosed; the default is off.",
                         pid, "isClosed", false, Boolean.FALSE));
         return new PropertySection("process", "Process", f);
     }
@@ -168,12 +186,15 @@ public final class BpmnPropertySections {
             if (itemId.isBlank()) {
                 continue;
             }
-            fields.add(textAttrField(doc, "Name (" + itemId + ")", "Display name of this " + kind.elementName() + ".",
+            fields.add(textAttrField(doc, "Name (" + itemId + ")",
+                    "Display name of this " + kind.elementName() + ", shown in lists and in the properties of the"
+                            + " events that use it. Example: `Order rejected`.",
                     false, itemId, "name"));
             if (codeAttr != null) {
                 String codeLabel = "errorCode".equals(codeAttr) ? "Error code" : "Escalation code";
                 fields.add(textAttrField(doc, codeLabel + " (" + itemId + ")",
-                        "Code thrown by events that reference this " + kind.elementName() + ".",
+                        "Code that a throwing event sends and that a catching event matches. Use a short, stable code"
+                                + " without spaces. Example: `ORDER_REJECTED`.",
                         false, itemId, codeAttr));
             }
             List<String> refs = RootElements.referencedBy(doc, itemId);
@@ -190,14 +211,17 @@ public final class BpmnPropertySections {
 
     // ================================================================ sequence flow and gateways
 
-    private static List<PropertySection> sequenceFlowSections(BpmnDocument doc, Element flow) {
+    private static List<PropertySection> sequenceFlowSections(BpmnDocument doc, Element flow, List<String> languages) {
         String fid = flow.getAttribute("id");
         String src = flow.getAttribute("sourceRef");
         List<PropertyField> f = new ArrayList<>();
-        f.add(withHints(exprField(doc, "Condition", "Condition expression. Blank removes it.", true, fid,
-                "conditionExpression"), new TextHints(0, true, ExpressionFeedback::braces)));
-        f.add(exprLangField(doc, "Condition language", "Language attribute of the condition, e.g. JUEL.", fid,
-                "conditionExpression"));
+        f.add(withHints(exprField(doc, "Condition",
+                        "Condition that must be true for a token to take this flow. Use a boolean expression over the"
+                                + " process variables; leave it blank for an unconditional flow. Example: `${amount > 1000}`.",
+                        true, fid, "conditionExpression"),
+                TextHints.expression(0, ExpressionFeedback::braces)));
+        f.add(withHints(exprLangField(doc, "Condition language", CONDITION_LANGUAGE_TIP, fid, "conditionExpression"),
+                TextHints.NONE.withSuggestions(languages)));
         Element source = doc.findElementById(src);
         if (source != null && (BpmnXml.DEFAULT_GATEWAY_TYPES.contains(source.getLocalName())
                 || BpmnXml.ACTIVITY_TYPES.contains(source.getLocalName()))) {
@@ -224,11 +248,14 @@ public final class BpmnPropertySections {
         return List.of(new PropertySection("sequenceFlow", "Sequence flow", f));
     }
 
-    private static List<PropertySection> gatewaySections(BpmnDocument doc, Element gw) {
+    private static List<PropertySection> gatewaySections(BpmnDocument doc, Element gw, List<String> languages) {
         String id = gw.getAttribute("id");
         String ln = gw.getLocalName();
         List<PropertyField> f = new ArrayList<>();
-        f.add(choiceAttrField(doc, "Gateway direction", "Hint for tools: converging, diverging or mixed.",
+        f.add(choiceAttrField(doc, "Gateway direction",
+                "Modelling hint for how the gateway splits or merges flows: Diverging (one in, many out), Converging"
+                        + " (many in, one out) or Mixed. Unspecified leaves it to the engine. Engines do not use it to run"
+                        + " the process.",
                 id, "gatewayDirection", "Unspecified", DIRECTION_CHOICES));
         if (BpmnXml.DEFAULT_GATEWAY_TYPES.contains(ln)) {
             List<Choice> choices = new ArrayList<>();
@@ -237,19 +264,28 @@ public final class BpmnPropertySections {
                 String fid = flow.getAttribute("id");
                 choices.add(new Choice(fid, "To " + targetLabel(doc, flow) + " (" + flowName(flow) + ")"));
             }
-            f.add(choiceAttrField(doc, "Default flow", "Sequence flow taken when no condition matches.",
+            f.add(choiceAttrField(doc, "Default flow",
+                    "Outgoing flow that is taken when no other condition is true. Choose one of the flows that leave"
+                            + " this gateway, or (none) to have no default. Set a default when a token may match no"
+                            + " condition.",
                     id, "default", "", choices));
         }
         if ("complexGateway".equals(ln)) {
             f.add(withHints(exprField(doc, "Activation condition",
-                            "Expression that decides when the complex gateway activates its outgoing flows.",
+                            "Expression evaluated when tokens arrive on the incoming flows. The gateway passes tokens on"
+                                    + " while it is true. Example: `${approvals >= 2}`.",
                             true, id, "activationCondition"),
-                    new TextHints(2, true, ExpressionFeedback::braces)));
+                    TextHints.expression(2, ExpressionFeedback::braces)));
         }
         if ("eventBasedGateway".equals(ln)) {
-            f.add(boolAttrField(doc, "Instantiate", "Event gateway may start a new process instance.",
+            f.add(boolAttrField(doc, "Instantiate",
+                    "When ticked, the event based gateway can start a new process instance: the first event that"
+                            + " arrives creates the instance. Use it only at the start of a process. Written as"
+                            + " instantiate; the default is off.",
                     id, "instantiate", false, Boolean.FALSE));
-            f.add(choiceAttrField(doc, "Event gateway type", "Exclusive or parallel event handling.",
+            f.add(choiceAttrField(doc, "Event gateway type",
+                    "Exclusive (default): the first event that occurs selects the path and the other events are"
+                            + " discarded. Parallel: the gateway waits for all of its events, like a join.",
                     id, "eventGatewayType", "Exclusive", EVENT_GATEWAY_CHOICES));
         }
         List<PropertySection> out = new ArrayList<>();
@@ -274,11 +310,12 @@ public final class BpmnPropertySections {
             String name = flow.getAttribute("name");
             String flowRef = name.isBlank() ? fid : "flow '" + name + "' (" + fid + ")";
             String tooltip = "Condition for " + flowRef + " to " + targetLabel(doc, flow)
-                    + ". Blank means no condition.";
+                    + ". The gateway takes the first flow whose condition is true. Give every flow a condition except the"
+                    + " default flow. Example: `${amount > 1000}`.";
             Supplier<String> get = childTextGetter(doc, fid, "conditionExpression");
             fields.add(new TextField("To " + targetLabel(doc, flow), tooltip, true, get,
                     exprTextSetter(doc, fid, "conditionExpression", get),
-                    new TextHints(2, true, text -> branchFeedback(doc, gatewayId, fid, text))));
+                    TextHints.expression(2, text -> branchFeedback(doc, gatewayId, fid, text))));
         }
         return new PropertySection("branches", "Branches", fields);
     }
@@ -331,7 +368,7 @@ public final class BpmnPropertySections {
 
     // ================================================================ events
 
-    private static List<PropertySection> eventSections(BpmnDocument doc, Element ev) {
+    private static List<PropertySection> eventSections(BpmnDocument doc, Element ev, List<String> languages) {
         String id = ev.getAttribute("id");
         List<PropertySection> out = new ArrayList<>();
         boolean catchesErrors = "boundaryEvent".equals(ev.getLocalName()) || isEventSubProcessStart(ev);
@@ -343,28 +380,43 @@ public final class BpmnPropertySections {
             switch (dl) {
                 case TIMER_DEF -> out.add(timerSection(doc, id));
                 case "messageEventDefinition" -> out.add(new PropertySection("message", "Message event", List.of(
-                        refField(doc, "Message", "Message referenced by this event.", ReferenceKind.MESSAGE,
-                                id, "messageRef", "messageEventDefinition"))));
+                        refField(doc, "Message",
+                                "Message that this event sends or waits for. Pick one of the messages defined in the"
+                                        + " Messages section of this document. Example: `Msg_OrderShipped`.",
+                                ReferenceKind.MESSAGE, id, "messageRef", "messageEventDefinition"))));
                 case "signalEventDefinition" -> out.add(new PropertySection("signal", "Signal event", List.of(
-                        refField(doc, "Signal", "Signal referenced by this event.", ReferenceKind.SIGNAL,
-                                id, "signalRef", "signalEventDefinition"))));
+                        refField(doc, "Signal",
+                                "Signal that this event throws or catches. Pick one of the signals defined in the"
+                                        + " Signals section. Example: `Sig_PriceChanged`.",
+                                ReferenceKind.SIGNAL, id, "signalRef", "signalEventDefinition"))));
                 case "errorEventDefinition" -> {
-                    ReferenceField errorRef = refField(doc, "Error", "Error referenced by this event. Error codes are"
-                            + " edited in the global Errors section.", ReferenceKind.ERROR,
-                            id, "errorRef", "errorEventDefinition");
+                    ReferenceField errorRef = refField(doc, "Error",
+                            "Error that this event throws or catches. Error codes are edited in the global Errors"
+                                    + " section. Example: `Err_OrderRejected`.",
+                            ReferenceKind.ERROR, id, "errorRef", "errorEventDefinition");
                     out.add(new PropertySection("error", "Error event", List.of(
                             catchesErrors ? catchAnyErrorField(errorRef) : errorRef)));
                 }
                 case "escalationEventDefinition" -> out.add(new PropertySection("escalation", "Escalation event",
-                        List.of(refField(doc, "Escalation", "Escalation referenced by this event.",
+                        List.of(refField(doc, "Escalation",
+                                "Escalation that this event throws or catches. Escalation codes are edited in the"
+                                        + " global Escalations section. Example: `Esc_SlaBreached`.",
                                 ReferenceKind.ESCALATION, id, "escalationRef", "escalationEventDefinition"))));
                 case "conditionalEventDefinition" -> out.add(new PropertySection("conditional", "Conditional event",
-                        List.of(exprField(doc, "Condition", "Condition expression.", true, id, "condition",
-                                        "conditionalEventDefinition"),
-                                exprLangField(doc, "Condition language", "Language of the condition.", id,
-                                        "condition", "conditionalEventDefinition"))));
+                        List.of(withHints(exprField(doc, "Condition",
+                                        "Condition that starts this conditional event: the event fires when the"
+                                                + " expression becomes true. Use a boolean expression over the process"
+                                                + " variables. Example: `${order.total > 1000}`.",
+                                        true, id, "condition", "conditionalEventDefinition"),
+                                TextHints.expression(2, ExpressionFeedback::braces)),
+                                withHints(exprLangField(doc, "Condition language", CONDITION_LANGUAGE_TIP, id,
+                                        "condition", "conditionalEventDefinition"),
+                                        TextHints.NONE.withSuggestions(languages)))));
                 case "linkEventDefinition" -> out.add(new PropertySection("link", "Link event", List.of(
-                        textAttrField(doc, "Link name", "Name shared by the throw and catch link events.",
+                        textAttrField(doc, "Link name",
+                                "Name shared by a link throw event and its link catch event. A pair of link events"
+                                        + " connects two places of the same process without a sequence flow. Example:"
+                                        + " `ToPayment`.",
                                 false, id, "name", "linkEventDefinition"))));
                 default -> {
                     // Cancel, compensate, terminate: no editable properties.
@@ -375,13 +427,18 @@ public final class BpmnPropertySections {
             if ("boundaryEvent".equals(ev.getLocalName())) {
                 out.add(new PropertySection("boundary", "Boundary event", List.of(
                         boolAttrField(doc, "Interrupting",
-                                "When the event fires, the activity is cancelled. Clear this for a non-interrupting"
-                                        + " event.", id, "cancelActivity", true, Boolean.TRUE),
+                                "When the event fires, the attached activity is cancelled (default). Clear it for a"
+                                        + " non-interrupting event, which starts a parallel path and leaves the activity"
+                                        + " running. Written as cancelActivity.",
+                                id, "cancelActivity", true, Boolean.TRUE),
                         attachedToField(doc, id))));
             }
             if (isEventSubProcessStart(ev)) {
                 out.add(new PropertySection("start", "Start event", List.of(
-                        boolAttrField(doc, "Is interrupting", "Interrupts the enclosing scope (default true).",
+                        boolAttrField(doc, "Is interrupting",
+                                "When the event fires, the enclosing scope is cancelled (default). Clear it for a"
+                                        + " non-interrupting event subprocess, which runs alongside the main flow."
+                                        + " Written as isInterrupting.",
                                 id, "isInterrupting", true, Boolean.TRUE))));
             }
         }
@@ -415,13 +472,18 @@ public final class BpmnPropertySections {
             return c == null ? "" : c.getTextContent();
         };
         List<PropertyField> f = List.of(
-                new ChoiceField("Type", "Date, duration or cycle. Switching replaces the timer child.",
+                new ChoiceField("Type",
+                        "How the timer fires: Date (one fixed point in time), Duration (once, after a delay) or Cycle"
+                                + " (repeats). Switching the type replaces the timer value. Example: Duration for a"
+                                + " reminder two days after a task starts.",
                         TIMER_CHOICES, type, timerTypeSetter(doc, id, type)),
                 new TextField("Expression",
-                        "Examples: 2027-01-15T09:00:00 (date), PT5M (duration), R3/PT10H or 0 0 2 * * ? (cycle),"
-                                + " ${dueDate} (expression).",
+                        "The timer value for the chosen type: an ISO-8601 timestamp for Date, an ISO-8601 duration for"
+                                + " Duration, and an ISO-8601 repeating interval or a cron expression for Cycle. An"
+                                + " expression is also accepted. Example: `PT5M` (duration), `2027-01-15T09:00:00`"
+                                + " (date), `R3/PT10H` (cycle) or `${dueDate}` (expression).",
                         false, text, timerTextSetter(doc, id, text),
-                        new TextHints(0, true, v -> TimerExpressions.check(type.get(), v))));
+                        TextHints.expression(0, v -> TimerExpressions.check(type.get(), v))));
         return new PropertySection("timer", "Timer event", f);
     }
 
@@ -487,57 +549,89 @@ public final class BpmnPropertySections {
 
         String loop = loopType(act);
         List<PropertyField> loopFields = new ArrayList<>();
-        loopFields.add(new ChoiceField("Loop type", "None, standard loop, or multi-instance (parallel or sequential).",
+        loopFields.add(new ChoiceField("Loop type",
+                "None: the activity runs once. Standard loop: repeats while the loop condition holds. Parallel or"
+                        + " sequential multi-instance: runs once per item of a collection or per cardinality, all at once"
+                        + " or one after another. Example: Sequential for items that must be handled in order.",
                 LOOP_CHOICES, loopTypeGetter(doc, id), loopTypeSetter(doc, id, loopTypeGetter(doc, id))));
         if ("standard".equals(loop)) {
-            loopFields.add(exprField(doc, "Loop condition", "Expression evaluated for each iteration.", false,
-                    id, "loopCondition", STANDARD_LOOP));
-            loopFields.add(boolAttrField(doc, "Test before", "Evaluate the condition before the first iteration.",
+            loopFields.add(withHints(exprField(doc, "Loop condition",
+                            "Expression checked for each iteration of a standard loop. The loop repeats while it is true."
+                                    + " Test before decides whether it is checked before the first run. Example:"
+                                    + " `${counter < 3}`.",
+                            false, id, "loopCondition", STANDARD_LOOP),
+                    TextHints.expression(0, ExpressionFeedback::braces)));
+            loopFields.add(boolAttrField(doc, "Test before",
+                    "When ticked, the loop condition is checked before the first iteration (the activity may run zero"
+                            + " times). When cleared, the activity runs once before the first check. Written as"
+                            + " testBefore; the default is off.",
                     id, "testBefore", false, Boolean.FALSE, STANDARD_LOOP));
-            loopFields.add(withHints(textAttrField(doc, "Loop maximum", "Maximum number of iterations (integer).",
-                    false, id, "loopMaximum", STANDARD_LOOP),
+            loopFields.add(withHints(textAttrField(doc, "Loop maximum",
+                            "Upper limit on the iterations of a standard loop, as a whole number. Use it as a safety stop"
+                                    + " even when the loop condition should end the loop. Example: `10`.",
+                            false, id, "loopMaximum", STANDARD_LOOP),
                     new TextHints(0, false, ExpressionFeedback::wholeNumber)));
         } else if ("parallel".equals(loop) || "sequential".equals(loop)) {
-            loopFields.add(withHints(exprField(doc, "Loop cardinality", "Number of instances, e.g. 3 or an expression.",
-                    false, id, "loopCardinality", MULTI_LOOP),
-                    new TextHints(0, true, ExpressionFeedback::wholeNumberOrExpression)));
-            loopFields.add(exprField(doc, "Completion condition", "Ends the multi-instance activity early.",
-                    false, id, "completionCondition", MULTI_LOOP));
+            loopFields.add(withHints(exprField(doc, "Loop cardinality",
+                            "Number of instances when there is no collection: a whole number or an expression that yields"
+                                    + " one. Example: `3` or `${numberOfItems}`.",
+                            false, id, "loopCardinality", MULTI_LOOP),
+                    TextHints.expression(0, ExpressionFeedback::wholeNumberOrExpression)));
+            loopFields.add(withHints(exprField(doc, "Completion condition",
+                            "Expression checked after each instance completes. When it is true the remaining instances are"
+                                    + " cancelled, for example when one approval is enough. Example: `${approved == true}`.",
+                            false, id, "completionCondition", MULTI_LOOP),
+                    TextHints.expression(0, ExpressionFeedback::braces)));
         }
         out.add(new PropertySection("loop", "Loop", loopFields));
 
         out.add(new PropertySection("activity", "Activity", List.of(
-                boolAttrField(doc, "For compensation", "Activity is run as compensation handler.",
+                boolAttrField(doc, "For compensation",
+                        "When ticked, the activity is a compensation handler: it runs only to undo a completed activity"
+                                + " when a compensation event is thrown. Written as isForCompensation; the default is off."
+                                + " Leave it off for normal activities.",
                         id, "isForCompensation", false, Boolean.FALSE))));
 
         if ("scriptTask".equals(ln)) {
             Supplier<String> script = childTextGetter(doc, id, "script");
             out.add(new PropertySection("script", "Script", List.of(
-                    textAttrField(doc, "Script format", "Script language, e.g. groovy or javascript.",
+                    textAttrField(doc, "Script format",
+                            "Language of the script body, for example `groovy` or `javascript`. The engine needs a matching"
+                                    + " script engine on its classpath. Example: `groovy`.",
                             false, id, "scriptFormat"),
-                    new TextField("Script", "Script body. Characters such as < are stored in CDATA.", true,
-                            script, childTextSetter(doc, id, "script", script),
+                    new TextField("Script",
+                            "The code that the task runs, written in the script format above. Long scripts are stored in"
+                                    + " CDATA, so characters such as < need no escaping. Example: `execution.setVariable"
+                                    + "(\"total\", 42);`.",
+                            true, script, childTextSetter(doc, id, "script", script),
                             new TextHints(10, true, null)))));
         }
         if ("callActivity".equals(ln)) {
             out.add(new PropertySection("callActivity", "Call activity", List.of(
-                    refField(doc, "Called element", "Process to call. Lists the processes of this document.",
+                    refField(doc, "Called element",
+                            "Process that this call activity starts, by id. The list shows the processes of this document."
+                                    + " Example: `Process_Payment`.",
                             ReferenceKind.PROCESS, id, "calledElement"))));
         }
 
         List<PropertyField> task = new ArrayList<>();
         if (List.of("serviceTask", "sendTask", "receiveTask", "businessRuleTask").contains(ln)) {
             task.add(textAttrField(doc, "Implementation (BPMN)",
-                    "Standard BPMN implementation attribute, e.g. ##WebService. Activiti and Flowable use the"
-                            + " engine section instead.",
+                    "Standard BPMN implementation attribute, for example `##WebService` or `##unspecified`. Activiti and"
+                            + " Flowable read the Implementation section of the engine instead, so set the implementation"
+                            + " there. Example: `##WebService`.",
                     false, id, "implementation"));
         }
         if ("sendTask".equals(ln) || "receiveTask".equals(ln)) {
-            task.add(refField(doc, "Message", "Message sent or received by this task.", ReferenceKind.MESSAGE,
-                    id, "messageRef"));
+            task.add(refField(doc, "Message",
+                    "Message that this send or receive task uses. Pick one of the messages defined in the Messages section."
+                            + " Example: `Msg_OrderShipped`.",
+                    ReferenceKind.MESSAGE, id, "messageRef"));
         }
         if ("receiveTask".equals(ln)) {
-            task.add(boolAttrField(doc, "Instantiate", "Receive task may start a new process instance.",
+            task.add(boolAttrField(doc, "Instantiate",
+                    "When ticked, the receive task can start a new process instance when its message arrives. Use it only"
+                            + " for the first task of a process. Written as instantiate; the default is off.",
                     id, "instantiate", false, Boolean.FALSE));
         }
         if (!task.isEmpty()) {
@@ -721,7 +815,10 @@ public final class BpmnPropertySections {
             String name = activity.getAttribute("name");
             return name.isBlank() ? ref : name + " (" + ref + ")";
         };
-        return new TextField("Attached to", "Activity this boundary event is attached to.", false, host, v -> null);
+        return new TextField("Attached to",
+                "The activity this boundary event is attached to. Place the event on the activity in the diagram to"
+                        + " change it. Example: `Review order (Task_1)`.",
+                false, host, v -> null);
     }
 
     private static BooleanField boolAttrField(BpmnDocument doc, String label, String tip, String id, String attr,

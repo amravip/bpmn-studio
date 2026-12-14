@@ -7,6 +7,19 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Information icon after every property field label and table column. Click it, or press Ctrl+F1, to open a
+  help popup with the field name, its help text and monospace examples. The same text is shown as a tooltip.
+- Expression editing: fields that take an expression show a `${}` marker and an "Edit..." button (Ctrl+Space).
+  The resizable expression editor highlights the expression, lists the variables available at the element
+  grouped by source, offers snippets, and applies the result as one undoable command.
+- Ctrl+Space content proposals for expression variables in expression fields and table cells.
+- `ITargetRuntime.getExpressionVariables(BpmnDocument, String)` and `ITargetRuntime.getConditionLanguages()`,
+  both default methods. Activiti, Flowable and jBPM implement them. Condition language fields suggest the
+  languages of the active runtime.
+- Tests for expression variables, expression flags, condition languages per runtime and help enforcement.
+
 ## [1.1.1] - 2026-12-14
 
 ### Added

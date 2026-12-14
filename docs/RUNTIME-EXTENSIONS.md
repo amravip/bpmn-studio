@@ -19,6 +19,40 @@ The class implements `com.bpmnstudio.runtime.api.ITargetRuntime`. Only `getId`, 
 implements only what it supports. Runtime ids must be unique: when two runtimes use the same id, the first
 one registered is kept and the other is ignored with a warning.
 
+## Help text and expressions
+
+Every field your runtime declares needs help. The help is the field's `tooltip` (or the descriptor's
+description). It is shown by the info icon and by Ctrl+F1, so write it for someone who has not read the
+engine manual:
+
+- At least 40 characters. `PropertyFieldHelpTest` checks every field of every registered runtime.
+- Say what the field does and, where it matters, what happens when it is blank.
+- Show examples in backticks, for example `` `${orderService.approve(execution)}` ``. Backtick spans
+  are rendered in a monospace font.
+- An expression field ends with an `Example:` line. Mark it with `TextHints.expression(lines, feedback)`.
+
+Two optional methods on `ITargetRuntime` feed the expression editor and the condition language field.
+Both default to an empty list, so a runtime that does not override them works unchanged.
+
+```java
+@Override
+public List<ExpressionVariable> getExpressionVariables(BpmnDocument document, String elementId) {
+    // Variables that expressions on this element can read, grouped by source.
+    return List.of(new ExpressionVariable("kcontext", "Built-in", "The engine context.", "Engine"));
+}
+
+@Override
+public List<String> getConditionLanguages() {
+    // Suggested values for the "Condition language" field of sequence flows.
+    return List.of("http://www.mvel.org/2.0", "http://www.java.com/java");
+}
+```
+
+`ExpressionVariable(name, type, description, source)` is in `com.bpmnstudio.core.properties`. The source
+groups the variables in the expression editor. Use a blank source to put a variable under "Other".
+Return only variables that are valid for the element. The Activiti family, for example, lists
+Flowable-only variables only for Flowable.
+
 ## Reserved extension points
 
 `com.bpmnstudio.runtime.api` also declares the extension points below. They are **reserved for future use**:

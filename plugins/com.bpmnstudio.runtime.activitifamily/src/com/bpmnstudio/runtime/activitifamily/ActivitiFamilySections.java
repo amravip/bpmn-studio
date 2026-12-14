@@ -85,17 +85,30 @@ final class ActivitiFamilySections {
     private static final Set<String> IMPL_ATTRS = Set.of("class", "delegateExpression", "expression", "type", "topic");
     private static final Set<String> IMPL_RESERVED = Set.of("", "class", "delegateExpression", "expression");
     /** Expression fields: monospace, with the unbalanced-brace check. */
-    private static final TextHints EXPRESSION_HINTS = new TextHints(0, true, ExpressionFeedback::braces);
+    private static final TextHints EXPRESSION_HINTS = TextHints.expression(0, ExpressionFeedback::braces);
+    /** Built-in task fields whose values are evaluated as expressions (shown with the expression editor). */
+    private static final Set<String> EXPRESSION_BUILTINS = Set.of("to", "from", "cc", "bcc", "subject", "text", "html",
+            "command", "arg1", "arg2", "arg3", "arg4", "arg5", "directory", "requestUrl", "requestBody",
+            "requestHeaders");
+    private static final Map<String, String> BUILTIN_HELP = builtinHelp();
     private static final List<String> EXEC_EVENTS_FOR_NODES = List.of("start", "end");
     private static final List<String> TASK_EVENTS = List.of("create", "assignment", "complete", "delete");
     private static final Function<Element, Element> SELF = e -> e;
 
     private static final List<Column> FIELD_COLUMNS = List.of(
-            new Column("name", "Name", "Field name.", ColumnKind.TEXT, List.of(), List.of(), true, true, null, Set.of()),
-            new Column("kind", "Kind", "Literal string or expression.", ColumnKind.CHOICE,
+            new Column("name", "Name",
+                    "Name of the field. The Java class or expression reads the injected value by this name."
+                            + " Example: `recipient`.",
+                    ColumnKind.TEXT, List.of(), List.of(), true, true, null, Set.of()),
+            new Column("kind", "Kind",
+                    "String: the value is the literal text. Expression: the value is evaluated when the task runs."
+                            + " Example: Expression for `${order.total}`.",
+                    ColumnKind.CHOICE,
                     List.of(new Choice("string", "String"), new Choice("expression", "Expression")),
                     List.of(), false, true, null, Set.of()),
-            new Column("value", "Value", "Value of the field. Multi-line values are written as CDATA.",
+            new Column("value", "Value",
+                    "Literal text, or an expression such as `${orderId}` when Kind is Expression. Multi-line values are"
+                            + " written as CDATA. Example: `${orderId}`.",
                     ColumnKind.EXPRESSION, List.of(), List.of(), false, true, null, Set.of()));
 
     private final BpmnDocument doc;
@@ -128,9 +141,13 @@ final class ActivitiFamilySections {
         String ln = el.getLocalName();
         if ("process".equals(ln)) {
             out.add(sec("process", "Process starters",
-                    text(SELF, "Candidate starter users", "Users allowed to start the process.",
+                    text(SELF, "Candidate starter users",
+                            "Users who may start this process, comma-separated. Leave it blank to let any user start it."
+                                    + " Example: `alice,bob`.",
                             "candidateStarterUsers", true, false, "Set candidate starter users"),
-                    text(SELF, "Candidate starter groups", "Groups allowed to start the process.",
+                    text(SELF, "Candidate starter groups",
+                            "Groups whose members may start this process, comma-separated. Leave it blank for no group"
+                                    + " restriction. Example: `management,sales`.",
                             "candidateStarterGroups", true, false, "Set candidate starter groups")));
             out.add(listenerSection(false));
             out.add(eventListenerSection());
@@ -145,9 +162,13 @@ final class ActivitiFamilySections {
         }
         if ("startEvent".equals(ln)) {
             out.add(sec("startEvent", "Start event",
-                    text(SELF, "Initiator variable", "Variable that receives the user who started the process.",
+                    text(SELF, "Initiator variable",
+                            "Process variable that receives the id of the user who started the process. Use it to route a"
+                                    + " later step back to the starter. Example: `initiator`.",
                             "initiator", true, false, "Set initiator variable"),
-                    text(SELF, "Form key", "Key of the start form.", "formKey", true, false, "Set form key")));
+                    text(SELF, "Form key",
+                            "Key of the form that the user fills in to start the process. Example: `orderStartForm`.",
+                            "formKey", true, false, "Set form key")));
             out.add(formPropertySection());
         }
         if (SERVICE_LIKE.contains(ln)) {
@@ -159,9 +180,13 @@ final class ActivitiFamilySections {
         }
         if ("scriptTask".equals(ln)) {
             out.add(sec("scriptTask", "Script task",
-                    text(SELF, "Result variable", "Variable that receives the script result.", "resultVariable",
-                            true, false, "Set result variable"),
-                    bool(SELF, "Auto-store variables", "Store script variables back into the process.",
+                    text(SELF, "Result variable",
+                            "Process variable that receives the value returned by the script. Leave it blank to discard the"
+                                    + " result. Example: `scriptResult`.",
+                            "resultVariable", true, false, "Set result variable"),
+                    bool(SELF, "Auto-store variables",
+                            "Stores the variables that the script changes back into the process when it ends, so that later"
+                                    + " steps can read them (autoStoreVariables). Off by default.",
                             "autoStoreVariables", true, false, "Set auto-store variables")));
         }
         if ("callActivity".equals(ln)) {
@@ -176,15 +201,19 @@ final class ActivitiFamilySections {
         if ("endEvent".equals(ln) && BpmnXml.findChild(el, "terminateEventDefinition") != null) {
             out.add(sec("terminate", "Terminate",
                     bool(child("terminateEventDefinition"), "Terminate all",
-                            "Terminate all process instances, not only this one.", "terminateAll", true, false,
-                            "Set terminate all"),
+                            "Ends every running instance of the process, not only the one that reaches this end event"
+                                    + " (terminateAll). Off by default.",
+                            "terminateAll", true, false, "Set terminate all"),
                     bool(child("terminateEventDefinition"), "Terminate multi-instance",
-                            "Terminate all instances of a multi-instance activity.", "terminateMultiInstance", true,
-                            false, "Set terminate multi-instance")));
+                            "Ends all instances of the multi-instance activity that contains this end event"
+                                    + " (terminateMultiInstance). Off by default.",
+                            "terminateMultiInstance", true, false, "Set terminate multi-instance")));
         }
         if ("intermediateThrowEvent".equals(ln) && BpmnXml.findChild(el, "signalEventDefinition") != null) {
             out.add(sec("signalThrow", "Signal throw",
-                    bool(child("signalEventDefinition"), "Asynchronous", "Throw the signal asynchronously.",
+                    bool(child("signalEventDefinition"), "Asynchronous",
+                            "Delivers the signal in a job that runs later, instead of inside the current transaction"
+                                    + " (async). Off by default.",
                             "async", true, false, "Set signal asynchronous")));
         }
         // Flowable reads these from the errorEventDefinition of an error boundary or error start event.
@@ -192,11 +221,17 @@ final class ActivitiFamilySections {
                 && BpmnXml.findChild(el, "errorEventDefinition") != null) {
             Function<Element, Element> errorDef = child("errorEventDefinition");
             out.add(sec("errorVariables", "Error variables",
-                    text(errorDef, "Error variable name", "Variable that receives the caught error.",
+                    text(errorDef, "Error variable name",
+                            "Process variable that receives the error caught by this event. Flowable only. Example:"
+                                    + " `caughtError`.",
                             "errorVariableName", true, false, "Set error variable name"),
-                    bool(errorDef, "Error variable local scope", "Store the error variable in local scope.",
+                    bool(errorDef, "Error variable local scope",
+                            "Stores the error variable in the local scope of the activity instead of the process scope"
+                                    + " (errorVariableLocalScope). Flowable only; off by default.",
                             "errorVariableLocalScope", true, false, "Set error variable local scope"),
-                    bool(errorDef, "Error variable transient", "Do not persist the error variable.",
+                    bool(errorDef, "Error variable transient",
+                            "Keeps the error variable in memory only, so that it is not written to the database"
+                                    + " (errorVariableTransient). Flowable only; off by default.",
                             "errorVariableTransient", true, false, "Set error variable transient")));
         }
         // Behaviour that applies to every node comes after the element's own settings: async, then listeners.
@@ -225,7 +260,10 @@ final class ActivitiFamilySections {
         }
         List<PropertyField> f = new ArrayList<>();
         f.add(new ChoiceField("Implementation type",
-                "How the task runs. Switching the type clears the other implementation attributes.", types,
+                "How this service task runs: a Java class, a delegate bean expression, an expression, or a built-in"
+                        + " task such as mail or shell. Switching the type clears the other implementation settings."
+                        + " Example: Java class.",
+                types,
                 () -> implType(live()), v -> {
                     Element cur = live();
                     if (cur == null || v == null || v.equals(implType(cur))) {
@@ -239,34 +277,54 @@ final class ActivitiFamilySections {
                     });
                 }));
         if (type.isBlank() || "class".equals(type)) {
-            f.add(new ClassField("Java class", "Class implementing " + d.javaDelegateType() + ".",
+            f.add(new ClassField("Java class",
+                    "Fully qualified class that implements " + d.javaDelegateType() + ". The engine calls its execute"
+                            + " method when the task runs. Example: `com.example.orders.ReserveStockDelegate`.",
                     List.of(d.javaDelegateType()), () -> norm(qAttr(live(), d, "class")),
                     implSetter("class", "Set Java class")));
         }
         if (type.isBlank() || "delegateExpression".equals(type)) {
-            f.add(text(SELF, "Delegate expression", "Bean expression, for example ${myDelegate}.",
+            f.add(text(SELF, "Delegate expression",
+                    "Expression that resolves to a bean the engine can call; the bean must implement the delegate"
+                            + " interface. Use it for beans managed by the application, such as Spring beans. Example:"
+                            + " `${reserveStock}`.",
                     "delegateExpression", true, false, null, implSetter("delegateExpression",
                             "Set delegate expression")).withHints(EXPRESSION_HINTS));
         }
         if (type.isBlank() || "expression".equals(type)) {
-            f.add(text(SELF, "Expression", "Value or method expression delimited by ${...} or #{...}. Examples: "
-                    + "#{orderService.approve(execution)} (method call, receives the execution) or "
-                    + "${calculator.total} (bean property). Must not be empty.", "expression",
-                    true, false, null, implSetter("expression", "Set expression")).withHints(EXPRESSION_HINTS));
+            f.add(text(SELF, "Expression",
+                    "Expression that the engine evaluates when the task runs. Call a bean method to run code and pass"
+                            + " execution to read the process. Must not be empty. Example:"
+                            + " `${orderService.approve(execution)}`.",
+                    "expression", true, false, null, implSetter("expression", "Set expression"))
+                    .withHints(EXPRESSION_HINTS));
         }
         if (d.flowable() && "external-worker".equals(type)) {
-            f.add(text(SELF, "Topic", "External worker topic.", "topic", true, false, "Set topic"));
+            f.add(text(SELF, "Topic",
+                    "Topic that an external worker client subscribes to. The task waits until a worker completes it."
+                            + " Flowable only. Example: `payments`.",
+                    "topic", true, false, "Set topic"));
         }
-        f.add(text(SELF, "Result variable", "Variable that receives the result.", "resultVariableName", true, false,
-                "Set result variable"));
-        f.add(text(SELF, "Skip expression", "Expression that skips the task when true.", "skipExpression", true,
-                false, "Set skip expression").withHints(EXPRESSION_HINTS));
+        f.add(text(SELF, "Result variable",
+                "Process variable that receives the result of the task. Leave it blank to discard the result. Example:"
+                        + " `approvalResult`.",
+                "resultVariableName", true, false, "Set result variable"));
+        f.add(text(SELF, "Skip expression",
+                "Expression checked before the task runs. When it is true the task is skipped and the flow continues."
+                        + " Example: `${skipApproval == true}`.",
+                "skipExpression", true, false, "Set skip expression").withHints(EXPRESSION_HINTS));
         if (d.flowable()) {
-            f.add(bool(SELF, "Triggerable", "Wait for a signal before continuing.", "triggerable", true, false,
-                    "Set triggerable"));
-            f.add(bool(SELF, "Result variable local scope", "Store the result in local scope.",
+            f.add(bool(SELF, "Triggerable",
+                    "Waits for a trigger signal before the task continues, as Flowable triggerable service tasks do."
+                            + " Flowable only; off by default.",
+                    "triggerable", true, false, "Set triggerable"));
+            f.add(bool(SELF, "Result variable local scope",
+                    "Stores the result in the local scope of the task instead of the process scope"
+                            + " (useLocalScopeForResultVariable). Flowable only; off by default.",
                     "useLocalScopeForResultVariable", true, false, "Set result variable local scope"));
-            f.add(bool(SELF, "Result variable transient", "Store the result as a transient variable.",
+            f.add(bool(SELF, "Result variable transient",
+                    "Keeps the result as a transient variable, so that it is not persisted"
+                            + " (storeResultVariableAsTransient). Flowable only; off by default.",
                     "storeResultVariableAsTransient", true, false, "Set result variable transient"));
         }
         out.add(sec("implementation", "Implementation", f.toArray(PropertyField[]::new)));
@@ -289,7 +347,8 @@ final class ActivitiFamilySections {
     private PropertySection builtinSection(String type) {
         List<PropertyField> f = new ArrayList<>();
         for (String name : builtinFields(type, d)) {
-            String tip = "Built-in " + type + " field '" + name + "'.";
+            String tip = BUILTIN_HELP.getOrDefault(name, "Built-in " + type + " field '" + name
+                    + "'. Engine setting; see the Activiti or Flowable user guide for its values.");
             String value = readBuiltin(live(), name);
             // Engine flags become checkboxes unless the value is an expression, which must stay editable as text.
             if (BOOLEAN_BUILTINS.contains(name) && (value.isBlank() || "true".equals(value) || "false".equals(value))) {
@@ -298,8 +357,12 @@ final class ActivitiFamilySections {
                 continue;
             }
             boolean multi = "text".equals(name) || "html".equals(name) || "requestBody".equals(name);
-            f.add(new TextField(name, tip, multi,
-                    () -> readBuiltin(live(), name), v -> writeBuiltin(name, v)));
+            TextField field = new TextField(name, tip, multi,
+                    () -> readBuiltin(live(), name), v -> writeBuiltin(name, v));
+            if (EXPRESSION_BUILTINS.contains(name)) {
+                field = field.withHints(TextHints.expression(multi ? 4 : 0, ExpressionFeedback::braces));
+            }
+            f.add(field);
         }
         String title = switch (type) {
             case "mail" -> "Mail task";
@@ -309,21 +372,92 @@ final class ActivitiFamilySections {
         return sec("builtin", title, f.toArray(PropertyField[]::new));
     }
 
+    /** Help for the built-in task fields of the mail, shell and HTTP tasks. Every field of those tasks has an entry. */
+    private static Map<String, String> builtinHelp() {
+        Map<String, String> m = new HashMap<>();
+        m.put("to", "Recipient address of the mail, or several addresses separated by commas. Expressions are evaluated"
+                + " when the task runs. Example: `${customerEmail}`.");
+        m.put("from", "Sender address of the mail. Expressions are allowed. Example: `noreply@example.com`.");
+        m.put("subject", "Subject line of the mail. Expressions are evaluated when the task runs. Example:"
+                + " `Order ${orderId} shipped`.");
+        m.put("cc", "Carbon copy recipients, separated by commas. Expressions are allowed. Example: `manager@example.com`.");
+        m.put("bcc", "Blind carbon copy recipients, separated by commas. Expressions are allowed. Example:"
+                + " `audit@example.com`.");
+        m.put("charset", "Character set of the mail text. Example: `UTF-8`.");
+        m.put("html", "HTML body of the mail, for formatted messages. Expressions are allowed. Example:"
+                + " `<p>Your order ${orderId} has shipped.</p>`.");
+        m.put("text", "Plain text body of the mail. Expressions are allowed. Example: `Your order ${orderId} has shipped.`");
+        m.put("htmlVar", "Process variable that holds the HTML body of the mail, used instead of the html field. Example:"
+                + " `mailHtml`.");
+        m.put("textVar", "Process variable that holds the plain text body of the mail, used instead of the text field."
+                + " Example: `mailText`.");
+        m.put("exceptionVariableName", "Process variable that receives the exception when the mail cannot be sent and the"
+                + " exception is ignored. Example: `mailError`.");
+        m.put("command", "Program that the shell task runs, with its full path or a name on the PATH. Expressions are"
+                + " allowed. Example: `/usr/bin/convert`.");
+        for (int i = 1; i <= 5; i++) {
+            m.put("arg" + i, "Argument " + i + " passed to the command, after the arguments before it. Expressions are"
+                    + " allowed. Example: `${inputFile}`.");
+        }
+        m.put("wait", "Waits for the command to finish before the task completes (wait). Example: `true`.");
+        m.put("redirectError", "Redirects the error output of the command into its standard output (redirectError)."
+                + " Example: `true`.");
+        m.put("cleanEnv", "Runs the command with a clean environment instead of the environment of the engine (cleanEnv)."
+                + " Example: `true`.");
+        m.put("outputVariable", "Process variable that receives the output of the command. Example: `commandOutput`.");
+        m.put("errorCodeVariable", "Process variable that receives the exit code of the command. Example: `exitCode`.");
+        m.put("directory", "Working directory of the command. Expressions are allowed. Example: `/var/data/orders`.");
+        m.put("requestMethod", "HTTP method of the call, such as GET, POST, PUT or DELETE. Example: `POST`.");
+        m.put("requestUrl", "URL that the HTTP task calls. Expressions are evaluated when the task runs. Example:"
+                + " `${baseUrl}/orders`.");
+        m.put("requestHeaders", "Request headers as comma-separated name:value pairs. Expressions are allowed. Example:"
+                + " `Content-Type:application/json`.");
+        m.put("requestBody", "Body sent with the request. Expressions are allowed. Example: `{\"orderId\": \"${orderId}\"}`.");
+        m.put("requestTimeout", "Timeout of the request in milliseconds. Example: `5000`.");
+        m.put("disallowRedirects", "Does not follow HTTP redirects, so a redirect is returned as the response (disallowRedirects)."
+                + " Example: `true`.");
+        m.put("failStatusCodes", "Status codes that make the task fail, as a comma-separated list. Ranges such as 4xx are"
+                + " allowed. Example: `4xx,5xx`.");
+        m.put("handleStatusCodes", "Status codes that are accepted as a normal response instead of failing the task."
+                + " Example: `404`.");
+        m.put("ignoreException", "Ignores an exception of this task, so that the process continues (ignoreException)."
+                + " Example: `true`.");
+        m.put("saveRequestVariables", "Stores the request details (method, URL, headers and body) in process variables"
+                + " (saveRequestVariables). Example: `true`.");
+        m.put("saveResponseParameters", "Stores the response status and headers in process variables"
+                + " (saveResponseParameters). Example: `true`.");
+        m.put("saveResponseParametersTransient", "Stores the response parameters as transient variables, so that they are"
+                + " not persisted (saveResponseParametersTransient). Example: `true`.");
+        m.put("saveResponseVariableAsJson", "Stores the response body as a JSON object rather than text"
+                + " (saveResponseVariableAsJson). Example: `true`.");
+        m.put("resultVariablePrefix", "Prefix of the process variables that hold the response of the call. Example:"
+                + " `orderCall`.");
+        return Map.copyOf(m);
+    }
+
     private PropertySection fieldSection(String type) {
         Set<String> builtins = new HashSet<>(builtinFields(type, d));
-        TableField table = table("Field injection", "Fields injected into the Java class or expression.",
+        TableField table = table("Field injection",
+                "Fields that the engine injects into the Java delegate before it runs. Each row is one field with a name and"
+                        + " a literal or expression value. Example: a field `recipient` with the value `ops@example.com`.",
                 FIELD_COLUMNS, null, new FieldCodec(true, builtins), "Edit field injection");
         return sec("fields", "Field injection", table);
     }
 
     private PropertySection errorMappingSection() {
         List<Column> cols = List.of(
-                Column.of("errorCode", "Error code", ColumnKind.TEXT, "BPMN error code thrown for the exception."),
+                Column.of("errorCode", "Error code", ColumnKind.TEXT,
+                        "BPMN error code that the task throws for this exception. An error boundary event with the same code"
+                                + " catches it. Example: `PAYMENT_FAILED`."),
                 Column.of("includeChildExceptions", "Include children", ColumnKind.BOOLEAN,
-                        "Also map subclasses of the exception."),
-                Column.of("class", "Exception class", ColumnKind.CLASS, "Java exception class."));
+                        "Also maps subclasses of the exception class, not only the class itself. Example: tick it to map"
+                                + " every IOException."),
+                Column.of("class", "Exception class", ColumnKind.CLASS,
+                        "Fully qualified Java exception class to map. Example: `com.example.PaymentException`."));
         return sec("errorMapping", "Error mapping", table("Exception mapping",
-                "Maps Java exceptions to BPMN errors.", cols, null, new MapCodec(), "Edit error mapping"));
+                "Maps Java exceptions thrown by the delegate to BPMN errors, so that an error boundary event can catch"
+                        + " them. Rows are checked in order. Example: map PaymentException to PAYMENT_FAILED.",
+                cols, null, new MapCodec(), "Edit error mapping"));
     }
 
     private String implType(Element el) {
@@ -469,32 +603,51 @@ final class ActivitiFamilySections {
         List<Choice> types = new ArrayList<>(List.of(new Choice("class", "Java class"),
                 new Choice("delegateExpression", "Delegate expression"), new Choice("expression", "Expression")));
         List<Column> cols = new ArrayList<>();
-        cols.add(new Column("event", "Event", "Event that runs the listener.", ColumnKind.CHOICE, events,
+        String eventTip = task
+                ? "Task event that runs the listener: create, assignment, complete or delete. Example: `complete`."
+                : "sequenceFlow".equals(ln)
+                        ? "Event that runs the listener: take, when the token takes the sequence flow. Example: `take`."
+                        : "Event that runs the listener: start when the element is entered, end when it is left."
+                                + " Example: `end`.";
+        cols.add(new Column("event", "Event", eventTip, ColumnKind.CHOICE, events,
                 List.of(), true, true, null, Set.of()));
         if (d.flowable()) {
             types.add(new Choice("script", "Script"));
         }
-        cols.add(new Column("type", "Type", "How the listener is implemented.", ColumnKind.CHOICE, types,
-                List.of(), true, true, null, Set.of()));
-        cols.add(new Column("class", "Java class", "Class implementing " + supertype + ".", ColumnKind.CLASS,
-                List.of(), List.of(supertype), true, true, "type", Set.of("class")));
-        cols.add(new Column("expression", "Expression", "Expression or delegate bean for the listener.",
+        cols.add(new Column("type", "Type",
+                "How the listener is implemented: a Java class, a delegate expression, an expression"
+                        + (d.flowable() ? ", or a script (Flowable)." : ".") + " Example: Java class.",
+                ColumnKind.CHOICE, types, List.of(), true, true, null, Set.of()));
+        cols.add(new Column("class", "Java class",
+                "Class that implements " + supertype + ". The engine calls it when the event occurs. Example:"
+                        + " `com.example.orders.AuditListener`.",
+                ColumnKind.CLASS, List.of(), List.of(supertype), true, true, "type", Set.of("class")));
+        cols.add(new Column("expression", "Expression",
+                "Expression that resolves to the listener bean, or an expression evaluated when the event occurs."
+                        + " Example: `${auditBean}`.",
                 ColumnKind.EXPRESSION, List.of(), List.of(), true, true, "type",
                 Set.of("expression", "delegateExpression")));
         if (d.flowable()) {
-            cols.add(new Column("scriptLanguage", "Script language", "Language of the script, for example groovy.",
+            cols.add(new Column("scriptLanguage", "Script language",
+                    "Language of the script body, for example `groovy` or `javascript`. Flowable only. Example: `groovy`.",
                     ColumnKind.TEXT, List.of(), List.of(), false, false, "type", Set.of("script")));
-            cols.add(new Column("script", "Script", "Script source.", ColumnKind.TEXT, List.of(), List.of(), false,
-                    false, "type", Set.of("script")));
+            cols.add(new Column("script", "Script",
+                    "Script that runs when the event occurs. Flowable only; long scripts are stored in CDATA. Example:"
+                            + " `execution.setVariable(\"audited\", true);`.",
+                    ColumnKind.TEXT, List.of(), List.of(), false, false, "type", Set.of("script")));
         }
         if (!task) {
-            cols.add(new Column("onTransaction", "Transaction phase", "When the listener runs in the transaction.",
+            cols.add(new Column("onTransaction", "Transaction phase",
+                    "When the listener runs relative to the transaction: before commit, after commit, or after a"
+                            + " rollback. Default runs it in the transaction of the event. Example: `committed`.",
                     ColumnKind.CHOICE, List.of(new Choice("", "Default"), new Choice("before-commit", "Before commit"),
                     new Choice("committed", "Committed"), new Choice("rolled-back", "Rolled back")), List.of(),
                     false, false, null, Set.of()));
         }
         String title = task ? "Task listeners" : "Execution listeners";
-        return sec(task ? "taskListeners" : "listeners", title, table(title, "Listeners run in document order.",
+        return sec(task ? "taskListeners" : "listeners", title, table(title,
+                "Listeners that the engine calls when the event occurs, in the order listed. Use them to run code or set"
+                        + " variables at a point in the lifecycle. Example: an end listener that calls a Java class.",
                 cols, new NestedTable("Injected fields", FIELD_COLUMNS), new ListenerCodec(local),
                 "Edit " + title.toLowerCase()));
     }
@@ -503,22 +656,34 @@ final class ActivitiFamilySections {
         List<String> names = List.of("events", "entityType", "class", "delegateExpression", "throwEvent",
                 "signalName", "messageName", "errorCode");
         List<Column> cols = List.of(
-                Column.of("events", "Events", ColumnKind.TEXT, "Comma-separated engine events, for example TASK_CREATED."),
-                Column.of("entityType", "Entity type", ColumnKind.TEXT, "Entity the events belong to, for example task."),
-                new Column("class", "Java class", "Class implementing " + d.eventListenerType() + ".",
+                Column.of("events", "Events",
+                        ColumnKind.TEXT, "Comma-separated engine events that the listener receives. Example:"
+                                + " `TASK_CREATED,TASK_COMPLETED`."),
+                Column.of("entityType", "Entity type", ColumnKind.TEXT,
+                        "Type of entity that the events belong to, for example `task` or `process-instance`."
+                                + " Example: `task`."),
+                new Column("class", "Java class",
+                        "Class that implements " + d.eventListenerType() + ". The engine calls it for each matching event."
+                                + " Example: `com.example.orders.OrderEventListener`.",
                         ColumnKind.CLASS, List.of(), List.of(d.eventListenerType()), false, true, null, Set.of()),
                 Column.of("delegateExpression", "Delegate expression", ColumnKind.EXPRESSION,
-                        "Bean expression of the listener."),
-                new Column("throwEvent", "Throw event", "Throw a BPMN event instead of calling a class.",
+                        "Expression that resolves to the listener bean, for matching events. Example:"
+                                + " `${orderEventListener}`."),
+                new Column("throwEvent", "Throw event",
+                        "Throws a BPMN signal, message or error when the engine event occurs, instead of calling a class."
+                                + " None calls the class or expression. Example: `Signal`.",
                         ColumnKind.CHOICE, List.of(new Choice("", "None"), new Choice("signal", "Signal"),
                         new Choice("message", "Message"), new Choice("error", "Error")), List.of(), false, true,
                         null, Set.of()),
-                new Column("signalName", "Signal name", "Signal to throw.", ColumnKind.TEXT, List.of(), List.of(),
-                        false, false, "throwEvent", Set.of("signal")),
-                new Column("messageName", "Message name", "Message to throw.", ColumnKind.TEXT, List.of(), List.of(),
-                        false, false, "throwEvent", Set.of("message")),
-                new Column("errorCode", "Error code", "Error code to throw.", ColumnKind.TEXT, List.of(), List.of(),
-                        false, false, "throwEvent", Set.of("error")));
+                new Column("signalName", "Signal name",
+                        "Name of the signal to throw when Throw event is Signal. Example: `orderUpdated`.",
+                        ColumnKind.TEXT, List.of(), List.of(), false, false, "throwEvent", Set.of("signal")),
+                new Column("messageName", "Message name",
+                        "Name of the message to throw when Throw event is Message. Example: `orderMessage`.",
+                        ColumnKind.TEXT, List.of(), List.of(), false, false, "throwEvent", Set.of("message")),
+                new Column("errorCode", "Error code",
+                        "Error code to throw when Throw event is Error. Example: `ORDER_FAILED`.",
+                        ColumnKind.TEXT, List.of(), List.of(), false, false, "throwEvent", Set.of("error")));
         Codec codec = new Codec() {
             @Override
             List<Element> originals(Element owner) {
@@ -547,7 +712,10 @@ final class ActivitiFamilySections {
             }
         };
         return sec("eventListeners", "Engine event listeners",
-                table("Event listeners", "Engine event listeners declared on the process.", cols, null, codec,
+                table("Event listeners",
+                        "Listeners that receive engine events, such as task created or process started, for the whole process."
+                                + " Each row names the events and the class or expression that handles them.",
+                        cols, null, codec,
                         "Edit event listeners"));
     }
 
@@ -730,38 +898,68 @@ final class ActivitiFamilySections {
 
     private PropertySection userTaskSection() {
         List<PropertyField> f = new ArrayList<>(List.of(
-                text(SELF, "Assignee", "User who owns the task; supports expressions.", "assignee", true, false,
-                        "Set assignee").withHints(EXPRESSION_HINTS),
-                text(SELF, "Candidate users", "Comma-separated candidate users.", "candidateUsers", true, false,
-                        "Set candidate users"),
-                text(SELF, "Candidate groups", "Comma-separated candidate groups.", "candidateGroups", true, false,
-                        "Set candidate groups"),
-                text(SELF, "Owner", "Owner of the task.", "owner", true, false, "Set owner"),
-                text(SELF, "Priority", "Task priority (integer).", "priority", true, false, "Set priority")
-                        .withHints(new TextHints(0, false, ExpressionFeedback::wholeNumberOrExpression)),
-                text(SELF, "Due date", "Date, ISO-8601 timestamp or duration such as PT30M.", "dueDate", true,
-                        false, "Set due date").withHints(new TextHints(0, true,
+                text(SELF, "Assignee",
+                        "The user the task is assigned to. Assigned tasks are not offered to candidate users or groups."
+                                + " Expressions are allowed. Example: `${initiator}`.",
+                        "assignee", true, false, "Set assignee").withHints(EXPRESSION_HINTS),
+                text(SELF, "Candidate users",
+                        "Users who may claim the task, comma-separated. A candidate claims the task and then completes it."
+                                + " Example: `alice,bob`.",
+                        "candidateUsers", true, false, "Set candidate users"),
+                text(SELF, "Candidate groups",
+                        "Groups whose members may claim the task, comma-separated. Example: `management,finance`.",
+                        "candidateGroups", true, false, "Set candidate groups"),
+                text(SELF, "Owner",
+                        "Owner of the task, for example a user who delegated it. Use Assignee for the user who must"
+                                + " complete the task. Example: `manager`.",
+                        "owner", true, false, "Set owner"),
+                text(SELF, "Priority",
+                        "Priority of the task as a whole number. Higher numbers are more urgent in task lists, and the"
+                                + " engine default is 50. Expressions are allowed. Example: `75`.",
+                        "priority", true, false, "Set priority")
+                        .withHints(TextHints.expression(0, ExpressionFeedback::wholeNumberOrExpression)),
+                text(SELF, "Due date",
+                        "When the task is due: an ISO-8601 timestamp, or a duration counted from the moment the task is"
+                                + " created. Expressions are allowed. Example: `PT8H` (eight hours) or `${dueDate}`.",
+                        "dueDate", true, false, "Set due date").withHints(TextHints.expression(0,
                                 v -> TimerExpressions.checkOptionalDateOrDuration(v, Clock.systemDefaultZone()))),
-                text(SELF, "Business calendar", "Business calendar used for due dates.", "businessCalendarName",
-                        true, false, "Set business calendar"),
-                text(SELF, "Category", "Task category.", "category", true, false, "Set category"),
-                text(SELF, "Form key", "Key of the task form.", "formKey", true, false, "Set form key"),
-                text(SELF, "Skip expression", "Expression that skips the task when true.", "skipExpression", true,
-                        false, "Set skip expression")));
+                text(SELF, "Business calendar",
+                        "Business calendar that counts the due date, for working days and hours only. Leave it blank for"
+                                + " the engine's default calendar. Example: `businessHours`.",
+                        "businessCalendarName", true, false, "Set business calendar"),
+                text(SELF, "Category",
+                        "Category label of the task, used to group and filter tasks in task lists. It does not change how"
+                                + " the task runs. Example: `approvals`.",
+                        "category", true, false, "Set category"),
+                text(SELF, "Form key",
+                        "Key of the form that the user fills in to complete the task. Example: `orderReviewForm`.",
+                        "formKey", true, false, "Set form key"),
+                text(SELF, "Skip expression",
+                        "Expression checked when the task is reached. When it is true the task is skipped and the flow"
+                                + " continues. Example: `${skipReview == true}`.",
+                        "skipExpression", true, false, "Set skip expression").withHints(EXPRESSION_HINTS)));
         if (d.flowable()) {
-            f.add(text(SELF, "Task id variable", "Variable that receives the task id.", "taskIdVariableName", true,
-                    false, "Set task id variable"));
-            f.add(text(SELF, "Task completer variable", "Variable that receives the completer.",
+            f.add(text(SELF, "Task id variable",
+                    "Process variable that receives the id of the task when it is created. Flowable only. Example:"
+                            + " `reviewTaskId`.",
+                    "taskIdVariableName", true, false, "Set task id variable"));
+            f.add(text(SELF, "Task completer variable",
+                    "Process variable that receives the id of the user who completed the task. Flowable only. Example:"
+                            + " `reviewer`.",
                     "taskCompleterVariableName", true, false, "Set task completer variable"));
             // A checkbox for true/false/blank; an expression value stays editable as text so it is never lost.
             Element self = scopeOf(SELF);
             String ffv = self == null ? "" : norm(read(self, "formFieldValidation", true));
             if (ffv.isEmpty() || "true".equals(ffv) || "false".equals(ffv)) {
-                f.add(bool(SELF, "Form field validation", "Validate form fields on completion.",
+                f.add(bool(SELF, "Form field validation",
+                        "Checks the form field values when the task is completed (formFieldValidation). Flowable only."
+                                + " Example: tick it to reject a submission with a missing required field.",
                         "formFieldValidation", true, false, "Set form field validation"));
             } else {
-                f.add(text(SELF, "Form field validation", "Validate form fields on completion; true, false or "
-                        + "an expression.", "formFieldValidation", true, false, "Set form field validation")
+                f.add(text(SELF, "Form field validation",
+                        "Checks the form field values when the task is completed: true, false or an expression."
+                                + " Flowable only. Example: `${strictReview}`.",
+                        "formFieldValidation", true, false, "Set form field validation")
                         .withHints(EXPRESSION_HINTS));
             }
         }
@@ -780,28 +978,50 @@ final class ActivitiFamilySections {
             types.add(new Choice("double", "Double"));
         }
         List<Column> cols = List.of(
-                new Column("id", "Id", "Form property id.", ColumnKind.TEXT, List.of(), List.of(), true, true, null,
-                        Set.of()),
-                Column.of("name", "Name", ColumnKind.TEXT, "Label shown in the form."),
-                new Column("type", "Type", "Property type.", ColumnKind.CHOICE, types, List.of(), false, true, null,
-                        Set.of()),
-                hidden("variable", "Variable", ColumnKind.TEXT, "Process variable the value maps to."),
-                hidden("expression", "Expression", ColumnKind.EXPRESSION, "Expression to read or write."),
-                hidden("default", "Default", ColumnKind.TEXT, "Default value."),
-                new Column("datePattern", "Date pattern", "Pattern for date values, e.g. dd-MM-yyyy.",
+                new Column("id", "Id",
+                        "Id of the form field. The submitted value is stored in the process variable of the same name"
+                                + " unless Variable is set. Example: `approved`.",
+                        ColumnKind.TEXT, List.of(), List.of(), true, true, null, Set.of()),
+                Column.of("name", "Name", ColumnKind.TEXT,
+                        "Label shown next to the field in the form. Example: `Approve the order?`."),
+                new Column("type", "Type",
+                        "Type of the value: String, Long, Boolean, Date or Enum (and Double in Flowable). Example: Boolean"
+                                + " for a yes or no decision.",
+                        ColumnKind.CHOICE, types, List.of(), false, true, null, Set.of()),
+                hidden("variable", "Variable",
+                        ColumnKind.TEXT, "Process variable that the field reads and writes, when it differs from the id."
+                                + " Example: `orderApproved`."),
+                hidden("expression", "Expression",
+                        ColumnKind.EXPRESSION, "Expression that reads the value or writes the submitted value. Example:"
+                                + " `${order.approved}`."),
+                hidden("default", "Default",
+                        ColumnKind.TEXT, "Value shown before the user changes the field. Example: `false`."),
+                new Column("datePattern", "Date pattern",
+                        "Pattern used to read and show Date values, in Java date format. Example: `dd-MM-yyyy`.",
                         ColumnKind.TEXT, List.of(), List.of(), false, false, "type", Set.of("date")),
-                new Column("required", "Required", "Value must be provided.", ColumnKind.BOOLEAN, List.of(),
-                        List.of(), false, true, null, Set.of()),
-                new Column("readable", "Readable", "Shown in the form.", ColumnKind.BOOLEAN, List.of(), List.of(),
-                        false, false, null, Set.of()),
-                new Column("writable", "Writable", "Editable in the form.", ColumnKind.BOOLEAN, List.of(), List.of(),
-                        false, false, null, Set.of()));
+                new Column("required", "Required",
+                        "The user must give a value before the form can be submitted. Example: tick it for an approval"
+                                + " decision.",
+                        ColumnKind.BOOLEAN, List.of(), List.of(), false, true, null, Set.of()),
+                new Column("readable", "Readable",
+                        "The field is shown to the user in the form. Example: tick it to display a value that the user"
+                                + " should see.",
+                        ColumnKind.BOOLEAN, List.of(), List.of(), false, false, null, Set.of()),
+                new Column("writable", "Writable",
+                        "The user may change the value in the form. Clear it to show a value that cannot be edited. Example:"
+                                + " tick it for an input field.",
+                        ColumnKind.BOOLEAN, List.of(), List.of(), false, false, null, Set.of()));
         List<Column> enumCols = List.of(
-                new Column("id", "Value id", null, ColumnKind.TEXT, List.of(), List.of(), true, true, null, Set.of()),
-                new Column("name", "Value name", null, ColumnKind.TEXT, List.of(), List.of(), false, true, null,
-                        Set.of()));
+                new Column("id", "Value id",
+                        "Id of one enum value, which is stored when the user chooses it. Example: `approve`.",
+                        ColumnKind.TEXT, List.of(), List.of(), true, true, null, Set.of()),
+                new Column("name", "Value name",
+                        "Text that the user sees for one enum value. Example: `Approve`.",
+                        ColumnKind.TEXT, List.of(), List.of(), false, true, null, Set.of()));
         return sec("formProperties", "Form properties", table("Form properties",
-                "Form fields of the task or start event.", cols, new NestedTable("Enum values", enumCols),
+                "Form fields that the engine shows for the task or start event. Each row is one field with an id and a"
+                        + " type. Enum fields list their values in the nested table.",
+                cols, new NestedTable("Enum values", enumCols),
                 new FormPropertyCodec(), "Edit form properties"));
     }
 
@@ -859,16 +1079,24 @@ final class ActivitiFamilySections {
 
     private PropertySection asyncSection() {
         List<PropertyField> f = new ArrayList<>(List.of(
-                bool(SELF, "Asynchronous", "Continue in a job executed later.", "async", true, false,
-                        "Set asynchronous"),
-                bool(SELF, "Exclusive", "Exclusive jobs run one at a time per process instance.", "exclusive", true,
-                        true, "Set exclusive"),
+                bool(SELF, "Asynchronous",
+                        "Runs this step in a job that the job executor picks up later, so the transaction commits before the"
+                                + " process continues (async). Use it to split long transactions. Off by default.",
+                        "async", true, false, "Set asynchronous"),
+                bool(SELF, "Exclusive",
+                        "Jobs of one process instance run one at a time (exclusive). Keep it on unless the job must run in"
+                                + " parallel with another job of the same instance. On by default.",
+                        "exclusive", true, true, "Set exclusive"),
                 failedJobRetryField()));
         if (d.flowable()) {
-            f.add(bool(SELF, "Async leave", "Leave the activity asynchronously.", "asyncLeave", true, false,
-                    "Set async leave"));
-            f.add(bool(SELF, "Async leave exclusive", "Async leave jobs run exclusively.", "asyncLeaveExclusive",
-                    true, false, "Set async leave exclusive"));
+            f.add(bool(SELF, "Async leave",
+                    "Leaves the activity in a job after it completes, so the outgoing flow runs in a later transaction"
+                            + " (asyncLeave). Flowable only; off by default.",
+                    "asyncLeave", true, false, "Set async leave"));
+            f.add(bool(SELF, "Async leave exclusive",
+                    "Jobs of the async leave run one at a time per process instance (asyncLeaveExclusive). Flowable only;"
+                            + " off by default.",
+                    "asyncLeaveExclusive", true, false, "Set async leave exclusive"));
         }
         return sec("async", "Asynchronous continuation", f.toArray(PropertyField[]::new));
     }
@@ -879,7 +1107,10 @@ final class ActivitiFamilySections {
             List<Element> olds = el == null ? List.of() : extChildren(el, d, "failedJobRetryTimeCycle");
             return olds.isEmpty() ? "" : FamilyXml.text(olds.get(0)).trim();
         };
-        return new TextField("Failed job retry", "Retry cycle such as R5/PT7M. Blank removes the element.", false,
+        return new TextField("Failed job retry",
+                "Retry cycle for a failed asynchronous job: a repeating interval, five retries seven minutes apart in the"
+                        + " example. Blank removes the setting, so the engine default applies. Example: `R5/PT7M`.",
+                false,
                 get, v -> {
                     String value = norm(v).trim();
                     if (value.equals(get.get())) {
@@ -903,55 +1134,89 @@ final class ActivitiFamilySections {
     private PropertySection multiInstanceSection() {
         Function<Element, Element> loop = child("multiInstanceLoopCharacteristics");
         return sec("multiInstance", "Multi-instance",
-                text(loop, "Collection", "Expression for the collection to iterate, for example ${items}.",
+                text(loop, "Collection",
+                        "Expression that yields the collection to iterate. One instance runs for each item. Example:"
+                                + " `${orderItems}`.",
                         "collection", true, false, "Set collection").withHints(EXPRESSION_HINTS),
-                text(loop, "Element variable", "Variable that receives each element.", "elementVariable", true,
-                        false, "Set element variable"),
-                text(loop, "Element index variable", "Variable that receives the loop index.",
+                text(loop, "Element variable",
+                        "Process variable that holds the current item of the collection in each instance. Example:"
+                                + " `orderItem`.",
+                        "elementVariable", true, false, "Set element variable"),
+                text(loop, "Element index variable",
+                        "Process variable that holds the zero-based index of the current instance. Example: `itemIndex`.",
                         "elementIndexVariable", true, false, "Set element index variable"));
     }
 
     private List<PropertySection> callActivitySections() {
         List<PropertyField> f = new ArrayList<>(List.of(
-                bool(SELF, "Inherit variables", "Pass all variables to the called process.", "inheritVariables",
-                        true, false, "Set inherit variables"),
-                text(SELF, "Business key", "Business key of the called instance.", "businessKey", true, false,
-                        "Set business key"),
-                bool(SELF, "Inherit business key", "Reuse the parent business key.", "inheritBusinessKey", true,
-                        false, "Set inherit business key")));
+                bool(SELF, "Inherit variables",
+                        "Passes all variables of this process to the called process when it starts. Use the input mappings"
+                                + " to pass only selected variables. Off by default.",
+                        "inheritVariables", true, false, "Set inherit variables"),
+                text(SELF, "Business key",
+                        "Business key given to the instance that the call starts, for search and correlation. Example:"
+                                + " `${orderId}`.",
+                        "businessKey", true, false, "Set business key").withHints(EXPRESSION_HINTS),
+                bool(SELF, "Inherit business key",
+                        "Gives the called instance the business key of this process instance, so that related instances can"
+                                + " be found together. Off by default.",
+                        "inheritBusinessKey", true, false, "Set inherit business key")));
         if (d.flowable()) {
-            f.add(choice(SELF, "Called element type", "Look up the called process by key or id.",
+            f.add(choice(SELF, "Called element type",
+                    "Whether the called process is looked up by its key or by its id. Flowable only. Example: Key for a"
+                            + " process with the key `paymentProcess`.",
                     "calledElementType", true, List.of(new Choice("key", "Key"), new Choice("id", "Id")),
                     "Set called element type"));
-            f.add(bool(SELF, "Same deployment", "Look up the called process in the same deployment.",
+            f.add(bool(SELF, "Same deployment",
+                    "Looks up the called process only in the deployment of this process (sameDeployment). Flowable only;"
+                            + " on by default.",
                     "sameDeployment", true, true, "Set same deployment"));
-            f.add(bool(SELF, "Fallback to default tenant", "Fall back to the default tenant.",
+            f.add(bool(SELF, "Fallback to default tenant",
+                    "If the called process is not found in this tenant, looks it up in the default tenant. Flowable only;"
+                            + " off by default.",
                     "fallbackToDefaultTenant", true, false, "Set fallback to default tenant"));
-            f.add(text(SELF, "Process instance name", "Name of the called instance.", "processInstanceName", true,
-                    false, "Set process instance name"));
-            f.add(text(SELF, "Id variable", "Variable that receives the instance id.", "idVariableName", true, false,
-                    "Set id variable"));
-            f.add(bool(SELF, "Complete asynchronously", "Complete the call asynchronously.", "completeAsync", true,
-                    false, "Set complete asynchronously"));
+            f.add(text(SELF, "Process instance name",
+                    "Name of the instance that the call starts, shown in instance lists. Flowable only. Expressions are"
+                            + " allowed. Example: `Payment for ${orderId}`.",
+                    "processInstanceName", true, false, "Set process instance name").withHints(EXPRESSION_HINTS));
+            f.add(text(SELF, "Id variable",
+                    "Process variable that receives the id of the instance that the call starts. Flowable only. Example:"
+                            + " `paymentInstanceId`.",
+                    "idVariableName", true, false, "Set id variable"));
+            f.add(bool(SELF, "Complete asynchronously",
+                    "Completes the call in a job, not in the same transaction (completeAsync). Flowable only; off by"
+                            + " default.",
+                    "completeAsync", true, false, "Set complete asynchronously"));
         }
         return List.of(
                 sec("callInstance", "Called instance", f.toArray(PropertyField[]::new)),
-                sec("callIn", "Input mappings", mappingTable("in", "Variables passed into the called process.")),
+                sec("callIn", "Input mappings", mappingTable("in",
+                        "Variables passed into the called process when it starts. Each row maps one variable or expression."
+                                + " Example: a row that maps `orderId` to `orderId`.")),
                 sec("callOut", "Output mappings", mappingTable("out",
-                        "Variables copied back from the called process.")));
+                        "Variables copied from the called process back into this process when it ends. Each row maps one"
+                                + " variable or expression. Example: a row that maps `paymentId` to `paymentId`.")));
     }
 
     private TableField mappingTable(String local, String tip) {
         List<Column> cols = new ArrayList<>(List.of(
-                Column.of("source", "Source", ColumnKind.TEXT, "Variable name in the source process."),
+                Column.of("source", "Source",
+                        ColumnKind.TEXT, "Variable that provides the value: of this process for input mappings, of the called"
+                                + " process for output mappings. Example: `orderId`."),
                 Column.of("sourceExpression", "Source expression", ColumnKind.EXPRESSION,
-                        "Expression that produces the value."),
-                Column.of("target", "Target", ColumnKind.TEXT, "Variable name in the target process.")));
+                        "Expression that produces the value instead of a source variable. Example: `${order.total * 1.2}`."),
+                Column.of("target", "Target",
+                        ColumnKind.TEXT, "Variable that receives the value: of the called process for input mappings, of this"
+                                + " process for output mappings. Example: `orderId`.")));
         List<String> names = new ArrayList<>(List.of("source", "sourceExpression", "target"));
         if (d.flowable()) {
-            cols.add(new Column("targetExpression", "Target expression", null, ColumnKind.EXPRESSION, List.of(),
-                    List.of(), false, false, null, Set.of()));
-            cols.add(new Column("variables", "All variables", "Map all variables (variables=\"all\").",
+            cols.add(new Column("targetExpression", "Target expression",
+                    "Expression for the variable that receives the value, instead of a target name. Flowable only."
+                            + " Example: `${targetName}`.",
+                    ColumnKind.EXPRESSION, List.of(), List.of(), false, false, null, Set.of()));
+            cols.add(new Column("variables", "All variables",
+                    "Maps all variables instead of one (variables=\"all\"). Choose All to pass or return every variable."
+                            + " Flowable only. Example: All.",
                     ColumnKind.CHOICE, List.of(new Choice("", "No"), new Choice("all", "All")), List.of(), false,
                     false, null, Set.of()));
             names.addAll(List.of("targetExpression", "variables"));
@@ -995,11 +1260,14 @@ final class ActivitiFamilySections {
             return t == null ? null : BpmnXml.findChild(t, "timeCycle");
         };
         List<PropertyField> f = new ArrayList<>();
-        f.add(text(timer, "Business calendar", "Business calendar used for the timer.", "businessCalendarName", true,
-                false, "Set business calendar"));
+        f.add(text(timer, "Business calendar",
+                "Business calendar that the timer counts with, so that it fires on working days and hours only. Leave it"
+                        + " blank for the engine's default calendar. Example: `businessHours`.",
+                "businessCalendarName", true, false, "Set business calendar"));
         if (cycle.apply(live()) != null) {
-            f.add(text(cycle, "End date", "Stop a cycle timer at this date.", "endDate", true, false,
-                    "Set timer end date").withHints(new TextHints(0, false,
+            f.add(text(cycle, "End date",
+                    "Last moment at which a cycle timer fires, as an ISO-8601 timestamp. Example: `2027-12-31T23:59:00`.",
+                    "endDate", true, false, "Set timer end date").withHints(new TextHints(0, false,
                             v -> TimerExpressions.checkOptionalDate(v, Clock.systemDefaultZone()))));
         }
         return sec("timer", "Timer extensions", f.toArray(PropertyField[]::new));

@@ -305,7 +305,7 @@ public class ActivitiFamilyWiringTest {
         assertEquals("#{orders.approve(execution)}", expr.value().get());
         String after = exec(doc, stack, expr.setter().apply("${calculator.total}"));
         assertTrue(after.contains("act:expression=\"${calculator.total}\""), after);
-        assertTrue(expr.tooltip().contains("#{") && expr.tooltip().contains("${") && expr.tooltip().contains("execution"));
+        assertTrue(expr.tooltip().contains("${") && expr.tooltip().contains("execution"));
     }
 
     @Test

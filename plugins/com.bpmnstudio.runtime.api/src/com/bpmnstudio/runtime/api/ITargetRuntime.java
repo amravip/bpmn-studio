@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.bpmnstudio.core.model.BpmnDocument;
+import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.properties.PropertySection;
 import com.bpmnstudio.core.validation.IBpmnValidator;
 import com.bpmnstudio.core.validation.ValidationIssue;
@@ -69,6 +70,28 @@ public interface ITargetRuntime {
      * @param elementId id of the selected element; never blank
      */
     default List<PropertySection> getPropertySections(BpmnDocument document, String elementId) {
+        return List.of();
+    }
+
+    /**
+     * Variables that an expression of the element can read, for the expression editor and the Ctrl+Space proposals.
+     * Include the engine variables (for example the execution, task or form properties of the engine); the core
+     * variables declared by the document (process properties, data objects, multi-instance items) are added by the
+     * editor, so runtimes need not repeat them. Duplicate names are shown once. Must be cheap, never mutate the
+     * document and never evaluate an expression.
+     *
+     * @param elementId id of the selected element; never blank
+     */
+    default List<ExpressionVariable> getExpressionVariables(BpmnDocument document, String elementId) {
+        return List.of();
+    }
+
+    /**
+     * Expression languages that the engine knows for conditions ({@code conditionExpression} and conditional events),
+     * offered on Ctrl+Space in the "Condition language" fields. Blank (the engine default) is not listed. Any other
+     * language can still be typed. The default is an empty list.
+     */
+    default List<String> getConditionLanguages() {
         return List.of();
     }
 

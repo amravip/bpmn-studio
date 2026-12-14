@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.IDialogSettings;
+import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.dialogs.TitleAreaDialog;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.ArrayContentProvider;
@@ -24,6 +25,7 @@ import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.TableViewerColumn;
 import org.eclipse.jface.viewers.TableViewerEditor;
 import org.eclipse.jface.viewers.TextCellEditor;
+import org.eclipse.jface.window.Window;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -37,6 +39,8 @@ import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.Text;
 
 import com.bpmnstudio.core.properties.Choice;
+import com.bpmnstudio.core.properties.ExpressionFeedback;
+import com.bpmnstudio.core.properties.ExpressionVariable;
 import com.bpmnstudio.core.properties.PropertyField.Column;
 import com.bpmnstudio.core.properties.PropertyField.ColumnKind;
 import com.bpmnstudio.core.properties.PropertyField.NestedTable;
@@ -62,6 +66,7 @@ final class RowEditDialog extends TitleAreaDialog {
     private final NestedTable nested;
     private final Row initial;
     private final ClassTypeActions classActions;
+    private final Supplier<List<ExpressionVariable>> variables;
     private final String elementBase;
 
     private final Map<String, Supplier<String>> values = new LinkedHashMap<>();
@@ -81,9 +86,11 @@ final class RowEditDialog extends TitleAreaDialog {
     /**
      * @param initial the row being edited, or an empty row when adding
      * @param elementBase element name or id, the base of suggested class names
+     * @param variables the expression variables in scope, for the expression cells and their Ctrl+Space proposals
      */
     RowEditDialog(Shell parent, String label, String description, boolean adding, List<Column> columns,
-                  NestedTable nested, Row initial, ClassTypeActions classActions, String elementBase) {
+                  NestedTable nested, Row initial, ClassTypeActions classActions, String elementBase,
+                  Supplier<List<ExpressionVariable>> variables) {
         super(parent);
         this.label = label;
         this.description = description;
@@ -93,6 +100,7 @@ final class RowEditDialog extends TitleAreaDialog {
         this.initial = initial;
         this.classActions = classActions;
         this.elementBase = elementBase;
+        this.variables = variables;
         if (nested != null) {
             nestedRows.addAll(initial.nested());
         }
@@ -203,10 +211,18 @@ final class RowEditDialog extends TitleAreaDialog {
     // ================================================================ columns
 
     private void createColumn(Column column) {
-        Label header = new Label(form, SWT.NONE);
-        header.setText(column.header());
-        header.setToolTipText(column.tooltip());
+        Composite header = new Composite(form, SWT.NONE);
+        GridLayout headerLayout = new GridLayout(2, false);
+        headerLayout.marginWidth = 0;
+        headerLayout.marginHeight = 0;
+        headerLayout.horizontalSpacing = 4;
+        header.setLayout(headerLayout);
         header.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        Label name = new Label(header, SWT.NONE);
+        name.setText(column.header());
+        name.setToolTipText(column.tooltip());
+        name.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+        FieldHelp.icon(header, column.header(), column.tooltip());
 
         String current = initial.get(column.key());
         // A new row starts on the first option of a choice that has no empty value (e.g. event "start",
@@ -220,13 +236,13 @@ final class RowEditDialog extends TitleAreaDialog {
             control = createCombo(column, current);
         } else if (column.kind() == ColumnKind.CLASS) {
             control = createClassRow(column, current);
+        } else if (column.kind() == ColumnKind.EXPRESSION) {
+            control = createExpressionRow(column, current);
         } else {
             Text text = new Text(form, SWT.SINGLE | SWT.BORDER);
             text.setText(current);
-            if (column.kind() == ColumnKind.EXPRESSION) {
-                text.setFont(JFaceResources.getFont(JFaceResources.TEXT_FONT));
-            }
             text.setToolTipText(column.tooltip());
+            FieldHelp.attach(text, column.header(), column.tooltip());
             text.addModifyListener(e -> onChange());
             text.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
             values.put(column.key(), text::getText);
@@ -236,6 +252,52 @@ final class RowEditDialog extends TitleAreaDialog {
             control = text;
         }
         slots.add(new Slot(column, header, control));
+    }
+
+    /**
+     * An expression cell: the text in the monospace font, the expression marker and an Edit... button that opens the
+     * expression editor. Ctrl+Space proposes the expression variables.
+     */
+    private Composite createExpressionRow(Column column, String current) {
+        Composite row = new Composite(form, SWT.NONE);
+        GridLayout layout = new GridLayout(3, false);
+        layout.marginWidth = 0;
+        layout.marginHeight = 0;
+        layout.horizontalSpacing = 4;
+        row.setLayout(layout);
+        row.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+        Text text = new Text(row, SWT.SINGLE | SWT.BORDER);
+        text.setFont(JFaceResources.getFont(JFaceResources.TEXT_FONT));
+        text.setText(current);
+        text.setToolTipText(column.tooltip());
+        text.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        text.addModifyListener(e -> onChange());
+        values.put(column.key(), text::getText);
+        FieldHelp.attach(text, column.header(), column.tooltip());
+        ExpressionContentAssist.install(text, true, () -> variables.get(), () -> List.of());
+
+        Label marker = new Label(row, SWT.NONE);
+        marker.setText("${}");
+        marker.setForeground(JFaceResources.getColorRegistry().get(JFacePreferences.QUALIFIER_COLOR));
+        marker.setToolTipText("Expression: evaluated when it is used. Ctrl+Space lists the variables in scope.");
+        marker.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+
+        Button edit = new Button(row, SWT.PUSH);
+        edit.setText("Edit...");
+        edit.setToolTipText("Edit expression (Ctrl+Space)");
+        edit.addListener(SWT.Selection, e -> {
+            ExpressionEditorDialog dialog = new ExpressionEditorDialog(getShell(), column.header(), text.getText(),
+                    variables.get(), ExpressionFeedback::braces, ExpressionSnippets.forField(column.header()));
+            if (dialog.open() == Window.OK && dialog.getResult() != null) {
+                text.setText(dialog.getResult());
+                text.setFocus();
+            }
+        });
+        if (firstControl == null) {
+            firstControl = text;
+        }
+        return row;
     }
 
     private Combo createCombo(Column column, String current) {
