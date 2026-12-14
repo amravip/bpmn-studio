@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
 ### Added
 
 - Field help on every property field label and table column: the help text is shown as a hover tooltip, and
@@ -163,7 +165,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - jBPM 7.74.1.Final, Flowable and Activiti runtime profiles, and a sample third-party runtime
   that demonstrates the runtime extension API.
 
-[Unreleased]: https://github.com/amravip/bpmn-studio/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/amravip/bpmn-studio/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/amravip/bpmn-studio/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/amravip/bpmn-studio/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/amravip/bpmn-studio/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/amravip/bpmn-studio/compare/v1.0.0...v1.0.1

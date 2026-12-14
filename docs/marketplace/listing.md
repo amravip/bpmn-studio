@@ -9,7 +9,7 @@ Logo: `docs/marketplace/logo-120.png` (the listing thumbnail), with `logo.svg` /
 BPMN Studio
 
 ## Short description (teaser)
-BPMN 2.0 modeler for Eclipse with Activiti, Flowable and jBPM support: wire Java delegates, listeners, forms and timers without editing XML. Offline bpmn-js canvas, zero-loss XML round-trip.
+BPMN 2.0 modeler for Eclipse with Activiti, Flowable and jBPM support: wire Java delegates, listeners, forms, timers and jBPM data mappings without editing XML. Offline bpmn-js canvas, zero-loss XML round-trip.
 
 ## Description (body)
 
@@ -26,7 +26,15 @@ BPMN Studio is a modern graphical BPMN 2.0.2 editor for Eclipse 2025-03 and newe
 - **User tasks and forms.** Assignee, candidates, due date, priority, form key and form properties.
 - **Call activities, multi-instance, async and retries.** Variable in/out mappings, business key, collection and element variable, async before/after and failed-job retry cycles.
 - **Built-in task types.** Mail, shell and HTTP tasks with their fields.
+- **Data objects.** Typed process variables with initial values, declared in a table on the process.
 - **Checked against the engines themselves.** Saved files are parsed by the real Activiti (5.22, 6.0, 9.0) and Flowable (6.0, 8.0) XML converters in the build. Validation warns about engine pitfalls such as listener events a release ignores, with one-click fixes.
+
+**jBPM, without XML**
+
+- **Data inputs and outputs.** Map task and call activity parameters to process variables or constants in a table. A variable you name that does not exist yet is declared for you, with its type.
+- **Process variables.** Declare them on the process with their types; expressions and mappings suggest them by name.
+- **Custom tasks from `.wid` files** appear in the palette and arrive with their parameters and results already set up.
+- **Checked against the engine itself.** Generated mappings are executed by jBPM 7.74 in the build.
 
 **Highlights**
 
@@ -36,7 +44,10 @@ BPMN Studio is a modern graphical BPMN 2.0.2 editor for Eclipse 2025-03 and newe
 - **Layered validation.** Offline OMG BPMN 2.0.2 schema checks, core modeling rules and runtime-specific rules show up as Eclipse problem markers, with quick fixes where available.
 - **Feedback while you type.** Timer fields preview cron and ISO-8601 values in plain words ("Every day at 02:00"), conditions are checked as you write them, and each element's problems appear at the top of its properties with one-click fixes.
 - **Gateways made clear.** Edit every outgoing branch condition from the gateway itself, and get warned when a default flow has a condition the engine will ignore.
-- **Undo/redo for every edit**, a source view, an outline, SVG/PNG export, and a canvas that follows your Eclipse light or dark theme.
+- **Expression editor.** Fields that take an expression open an editor with highlighting, the variables available at that element and snippets; Ctrl+Space suggests variables in place.
+- **Help on every field.** Hover a label for what it means, or press Ctrl+F1 for examples. A full field reference is in the online user guide.
+- **Forgiving with broken files.** A file that is not valid XML opens in a recovery view that points at the bad line instead of failing.
+- **Undo/redo for every edit**, a highlighted XML source view with line numbers, an outline, SVG/PNG export, and a canvas that follows your Eclipse light or dark theme.
 - **CI validation.** A command-line validator runs the same checks in your build pipeline.
 
 **Pick your runtime (each one is optional)**
